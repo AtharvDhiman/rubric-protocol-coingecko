@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: rubric-long-tail
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: web
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
+      - key: NEXT_PUBLIC_SOLANA_CLUSTER
+        value: devnet
+      - key: NEXT_PUBLIC_PROGRAM_ID
+        value: F2Uo5JUfGQtho8s9ZbwcpWBd8iJ4XvBqamUaqdjcrRxz
+      - key: NEXT_PUBLIC_USDC_MINT
+        value: 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
+      - key: COINGECKO_API_KEY
+        sync: false
+
