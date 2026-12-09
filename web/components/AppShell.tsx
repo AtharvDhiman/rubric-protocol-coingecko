@@ -17,6 +17,7 @@ import { MainnetBanner } from "./MainnetBanner";
 const NAV = [
   { href: "/docket", label: "Docket" },
   { href: "/create", label: "Create" },
+  { href: "/research", label: "Token research" },
   { href: "/my-work", label: "My work" },
   { href: "/stats", label: "Stats" },
 ];
@@ -118,7 +119,7 @@ export function AppShell({
           }}
         >
           <span className="label" style={{ color: "var(--warning)" }}>
-            DEMO DATA · no database attached · nothing here is a real task and no
+            DEMO DATA � no database attached � nothing here is a real task and no
             escrow exists
           </span>
         </div>
@@ -149,3 +150,4 @@ export function AppShell({
     </div>
   );
 }
+
