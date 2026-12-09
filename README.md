@@ -7,7 +7,7 @@ deterministic check but still needs trustless payment.
 
 A poster writes the acceptance criteria as numbered clauses, funds a USDC bounty,
 and seals it. The clause hash and the money lock into a program-derived address in
-the same transaction. From that moment the criteria are fixed — a PDA has no
+the same transaction. From that moment the criteria are fixed - a PDA has no
 private key, so nobody can rewrite them afterwards. Not the poster, not the worker,
 not us.
 
@@ -22,21 +22,21 @@ the reasoning is public and its hash is on-chain.
 
 | Part | State |
 | --- | --- |
-| Anchor program (5 core instructions + admin controls: verifier rotation, fee destination, bounty cap, pause) | **Compiles clean** on Anchor 1.1.2 — no warnings |
-| 51 integration tests (every guard mutation-checked) | **49 pass** on a default build and 2 more need the `short-grace` test build (`npm run test:grace`) — see [docs/security-review.md](docs/security-review.md) |
+| Anchor program (5 core instructions + admin controls: verifier rotation, fee destination, bounty cap, pause) | **Compiles clean** on Anchor 1.1.2 - no warnings |
+| 51 integration tests (every guard mutation-checked) | **49 pass** on a default build and 2 more need the `short-grace` test build (`npm run test:grace`) - see [docs/security-review.md](docs/security-review.md) |
 | Judge (`web/lib/verifier.ts`) | Working, in production. **19/19 pass**, and it has ruled on a real devnet task and released escrow |
 | Canonical hashing | Working. 25 tests pass, including a pinned golden digest |
 | API routes + Prisma schema | Written; compile and typecheck clean |
 | Frontend (4 screens) | Built. `next build` passes |
 | Devnet deploy | **Live** at `F2Uo5JUfGQtho8s9ZbwcpWBd8iJ4XvBqamUaqdjcrRxz`, config initialized |
-| Verifier operations: a wallet health check, a keyless retry script, key rotation with no gap, and a planner for the admin multisig | Built and tested. See [docs/verifier-runbook.md](docs/verifier-runbook.md). **The alert needs an external monitor you set up** — nothing here sends one |
+| Verifier operations: a wallet health check, a keyless retry script, key rotation with no gap, and a planner for the admin multisig | Built and tested. See [docs/verifier-runbook.md](docs/verifier-runbook.md). **The alert needs an external monitor you set up** - nothing here sends one |
 | Judge resilience (backoff, opt-in fallback model, outages recorded as "not a ruling") and human review of held tasks | Built and tested; review is **off unless `REVIEWER_ADDRESSES` is set**. See [docs/dispute-design.md](docs/dispute-design.md). The review panel has not been exercised with a real wallet |
-| Traction figures computed from the chain (a read-only script, a `/stats` page and `/api/stats`), and a launch plan | Built and tested, and seen only on devnet, where the page is headed **TEST NETWORK — NOT TRACTION**. The figures are activity, not demand, and the team's own wallets are set aside only if declared in `TEAM_WALLETS`. See [docs/launch-plan.md](docs/launch-plan.md) |
+| Traction figures computed from the chain (a read-only script, a `/stats` page and `/api/stats`), and a launch plan | Built and tested, and seen only on devnet, where the page is headed **TEST NETWORK - NOT TRACTION**. The figures are activity, not demand, and the team's own wallets are set aside only if declared in `TEAM_WALLETS`. See [docs/launch-plan.md](docs/launch-plan.md) |
 
 **Verified by running it:**
 
-- `anchor build` — clean, zero warnings, on anchor-cli 1.1.2 / Solana 3.1.10 / Rust 1.89.0
-- `anchor test --validator legacy` — **49 passing, 2 pending** against
+- `anchor build` - clean, zero warnings, on anchor-cli 1.1.2 / Solana 3.1.10 / Rust 1.89.0
+- `anchor test --validator legacy` - **49 passing, 2 pending** against
   `solana-test-validator`; the 2 pending run under `npm run test:grace`, which builds
   the test-only `short-grace` feature. Plain `anchor test` does not work on
   anchor-cli 1.x: it defaults to surfpool, which is not installed.
@@ -45,11 +45,11 @@ the reasoning is public and its hash is on-chain.
 - `.next/static` contains no reference to `VERIFIER_SECRET_KEY` or `ANTHROPIC_API_KEY`
 
 All four screens render against a real Postgres, and the Task PDA shown on
-`/task/[id]` was checked against an independent derivation — the TypeScript and
+`/task/[id]` was checked against an independent derivation - the TypeScript and
 the Rust seeds agree.
 
 The judge's live tests are opt-in because they consume API quota, not because
-they cost money — the default provider is Gemini's free tier. Run them with:
+they cost money - the default provider is Gemini's free tier. Run them with:
 
 ```bash
 RUN_JUDGE_TESTS=1 npx vitest run lib/verifier.test.ts
@@ -57,18 +57,18 @@ RUN_JUDGE_TESTS=1 npx vitest run lib/verifier.test.ts
 
 All 19 passed on `gemini-3.1-flash-lite`. Be precise about what that covers: 12
 of the 19 are offline guard tests that never touch the network, and 7 call the
-real API — 3 prompt-injection fixtures plus 4 that check the judge approves
+real API - 3 prompt-injection fixtures plus 4 that check the judge approves
 compliant work, rejects non-compliant work, refuses an empty submission, and
 does not invent criteria no clause covers. That run used flash-lite rather than the default
 `gemini-2.5-flash` only because the default's free quota was exhausted at the
 time; the prompt, the schema and every guard are provider-independent, and a
 weaker model clearing the adversarial cases is the stronger result. Re-run it on
-the default once quota resets to confirm — quota exhaustion is reported as a
+the default once quota resets to confirm - quota exhaustion is reported as a
 skip, not a failure, so a green run with skips means "rate limited", not "passed".
 
 Checked against live devnet: the config PDA is initialized (admin, 2% fee,
 Circle's devnet USDC as the bounty mint), and the keypair in `VERIFIER_SECRET_KEY`
-resolves to the same pubkey as the on-chain `config.verifier_authority` — so this
+resolves to the same pubkey as the on-chain `config.verifier_authority` - so this
 server is the only account whose verdicts the program will accept.
 
 **The round trip is now verified**, against a local validator:
@@ -87,8 +87,8 @@ every step. What it proved, in one run:
 | Submit with no signature | rejected, 401 |
 | Submit signed by the wrong wallet | rejected, 401 |
 | Submit signed correctly | accepted; server and client hashes agree; chain says `Submitted` |
-| Judge rules | `approved` → `SETTLED` |
-| Payout | worker received **4.90 USDC** — the bounty less the 2% fee — and the escrow account was closed |
+| Judge rules | `approved`  `SETTLED` |
+| Payout | worker received **4.90 USDC** - the bounty less the 2% fee - and the escrow account was closed |
 | `reclaim_expired` on an expired task | poster got the **full 2 USDC** back, no fee on a refund, escrow closed |
 
 This was blocked for a long time on devnet USDC, which needs Circle's faucet. A
@@ -97,8 +97,8 @@ the routes and the judge are all the real ones.
 
 **The browser wallet path is verified too**, in a real browser against the same
 local validator. Driving a real Phantom install in an automated test is not an
-option — it needs a password to unlock, and a test should not be typing passwords
-into a wallet — so `scripts/mock-wallet.js` implements the surface
+option - it needs a password to unlock, and a test should not be typing passwords
+into a wallet - so `scripts/mock-wallet.js` implements the surface
 `PhantomWalletAdapter` actually calls. The app's wallet-adapter code runs
 unmodified and detects it exactly as it detects an extension. What that exercised,
 clicking through the real UI:
@@ -107,16 +107,16 @@ clicking through the real UI:
 | --- | --- |
 | Wallet detection | picker shows **Phantom DETECTED**, Solflare NOT INSTALLED |
 | Connect | chip shows the connected address |
-| **Declined signature** | "SIGNATURE DECLINED — Nothing was sent and nothing was charged", and **zero** transactions signed |
+| **Declined signature** | "SIGNATURE DECLINED - Nothing was sent and nothing was charged", and **zero** transactions signed |
 | `signMessage` prompt | signed the real worker-auth message, "This signs your work onto a task. It does not move any funds." |
 | Transaction | signed, broadcast, confirmed; task became `SUBMITTED` |
-| Judge and payout | `SETTLED`, and **5.88 USDC** — a 6.00 bounty less the 2% fee — arrived in the browser wallet |
+| Judge and payout | `SETTLED`, and **5.88 USDC** - a 6.00 bounty less the 2% fee - arrived in the browser wallet |
 
 ### And then it ran for real
 
 Everything above used a local validator and a mock wallet. The same sequence has
 now run on **devnet, through the deployed site, signed by a real Phantom
-extension** — which was the last untested thing in the project.
+extension** - which was the last untested thing in the project.
 
 A poster sealed *"Label 200 warehouse shelf photos"* with a 1 USDC bounty. A
 worker on a different wallet submitted through https://rubric-protocol.vercel.app,
@@ -125,14 +125,14 @@ judge ruled on all three sealed clauses and cited the submission for each one:
 
 | Clause | Ruling | What the judge cited |
 | --- | --- | --- |
-| Every barcode legible and in focus | PASS | *"Every barcode was checked at full resolution…"* |
-| Blurred images excluded, not guessed at | PASS | *"9 frames were too blurred to read — those are excluded…"* |
+| Every barcode legible and in focus | PASS | *"Every barcode was checked at full resolution."* |
+| Blurred images excluded, not guessed at | PASS | *"9 frames were too blurred to read - those are excluded."* |
 | Exactly one label per image | PASS | *"verified with a uniqueness check on image_id"* |
 
-Approved at confidence 95. **0.98 USDC** — the bounty less the 2% protocol fee —
+Approved at confidence 95. **0.98 USDC** - the bounty less the 2% protocol fee -
 left the escrow PDA and arrived in the worker's wallet.
 
-Two transactions, seven seconds apart: `VM3AMpJg…` was `submit_work`, `3uHXGToS…`
+Two transactions, seven seconds apart: `VM3AMpJg.` was `submit_work`, `3uHXGToS.`
 was the verifier settling. Both are on devnet and open in Explorer.
 
 **What is still unverified:** a Solflare build. Only Phantom has been exercised
@@ -144,12 +144,12 @@ by a real extension.
 `submit_verdict`, and a transaction costs a fee whoever sends it.
 
 This is worth stating plainly because of how it fails. When that wallet empties,
-the judge keeps working and keeps ruling correctly — every task simply comes back
+the judge keeps working and keeps ruling correctly - every task simply comes back
 `HELD` with "the settlement transaction did not land". It reads as a broken AI,
 and it is an empty wallet. It cost a debugging cycle to find the first time, and
 nothing in the interface will tell you.
 
-Fees are ~0.000005 SOL, so a small balance lasts a very long time — but it is not
+Fees are ~0.000005 SOL, so a small balance lasts a very long time - but it is not
 infinite, and there is no alarm.
 
 ## Long Tail hackathon feature: CoinGecko-backed market rulings
@@ -174,34 +174,62 @@ Configure `COINGECKO_API_KEY` in `web/.env.local` and in the deployment host's s
 
 **Hackathon build (9 Dec 2026):** This copy adds a separate CoinGecko market-evidence adapter, tagged-clause flow, verification-route integration and judge prompt handling. CoinGecko API data is used as evidence in the agent's decision path; Solana remains the escrow and settlement layer. CoinGecko data is attributed in each market snapshot. API reference: [Onchain token data](https://docs.coingecko.com/reference/token-data-contract-address).
 
+The **Token research** screen at `/research` is the new public-facing due-diligence workflow: enter a Solana mint to retrieve its CoinGecko onchain snapshot, see configured liquidity and turnover warnings, and open source links for verification. The market-backed ruling flow remains the decision feature: clauses explicitly tagged with `COINGECKO_TOKEN:<mint>` receive a fresh, server-fetched snapshot before the judge can rule. Both use the same server-only `COINGECKO_API_KEY`; the key is never returned to the browser.
+
+### How CoinGecko API is used
+
+The server calls CoinGecko's Pro Onchain API for Solana token data. `/research` presents the current snapshot and source links; the tagged-clause agent fetches a fresh snapshot again at ruling time and gives that evidence to the judge only for the matching token clause. The API key stays on the server. If an endpoint fails or the required evidence is missing, the workflow reports an error instead of inventing data or silently judging without it. Every research result identifies CoinGecko as the data provider and links to the token/pool source.
+
+### How Solana is used
+
+The token address is validated as a Solana mint and used to query the `solana` network in CoinGecko's onchain API. Rubric's existing Solana program seals the task criteria and USDC escrow on-chain, accepts a worker submission, and settles or refunds the bounty. CoinGecko evidence informs the agent; escrow and settlement remain enforced by the Solana program. The market research screen itself is read-only and never asks visitors to sign a transaction.
+
+### Screenshots and demo
+
+Before submitting, add 2-4 current screenshots or a GIF under `docs/screenshots/` and link them here. Capture the `/research` form, a completed result with source attribution, and (if available) a tagged market-evidence ruling. The demo video should show the mint lookup, one risk finding and its source, then a tagged rubric task and its Solana settlement path. Do not present devnet USDC as real funds or sample results as live activity.
+
+### Follow-on feature roadmap
+
+These are candidate extensions, ordered by how directly they fit the Long Tail brief. They are ideas, not claims that the current build already includes them:
+
+1. **Why did it move?** Watch selected Solana tokens and combine CoinGecko price history, category movement and new-pool/trade data into a cited alert.
+2. **New-pool scout.** Screen newly created pools against configurable liquidity and token-security rules; post a daily, source-linked brief.
+3. **Treasury watch for Squads.** Read a treasury's token exposure and runway, then draft a rebalance proposal when policy limits are crossed. Keep signing under multisig control.
+4. **Swap price guard.** Compare a proposed Solana swap quote with CoinGecko's token/pool market data and warn when the spread or liquidity risk exceeds a user-set limit.
+5. **Multi-token comparison.** Compare up to five mints using the same timestamped market fields and expose missing-data differences before the user chooses a task rubric.
+
+For any autonomous alert or trade workflow, retain the same rule as the current judge: show the source and fetch time, label missing data, and do not fabricate a conclusion when the API is unavailable. Actions that move funds should require an explicit wallet or multisig signature.
+
+For a separate hackathon deployment, create a new hosting project from this repository and set its root directory to `web`. Configure the required production variables from [`web/.env.example`](web/.env.example), including `COINGECKO_API_KEY`, `NEXT_PUBLIC_SOLANA_CLUSTER=devnet`, `NEXT_PUBLIC_PROGRAM_ID`, the devnet USDC mint, database connection, and judge/verifier credentials. Do not reuse the other competition's hosting project or environment. Confirm the deployment serves `/research` and `/api/research` before sharing its URL.
+
 ## Using it
 
 Live at **https://rubric-protocol.vercel.app**. It runs on Solana **devnet**, so
-everything it moves is test money — but the program, the escrow and the judge are
+everything it moves is test money - but the program, the escrow and the judge are
 all real.
 
-**Before anything else**, in Phantom: Settings → Developer Settings → Testnet
-Mode → **Solana Devnet**. Nothing works otherwise, and the failure is confusing
-rather than obvious — a devnet address looks identical to a mainnet one, so the
+**Before anything else**, in Phantom: Settings  Developer Settings  Testnet
+Mode  **Solana Devnet**. Nothing works otherwise, and the failure is confusing
+rather than obvious - a devnet address looks identical to a mainnet one, so the
 wallet shows a zero balance and no warning at all.
 
 Then fund the wallet:
 
-- **devnet SOL** from https://faucet.solana.com — a fraction of a SOL is plenty;
+- **devnet SOL** from https://faucet.solana.com - a fraction of a SOL is plenty;
   it pays transaction fees and account rent
-- **devnet USDC** from https://faucet.circle.com (Solana Devnet) — only if you
+- **devnet USDC** from https://faucet.circle.com (Solana Devnet) - only if you
   intend to post work. A worker needs no USDC.
 
 ### If you are posting work
 
-1. **Create** → write the acceptance criteria as numbered clauses. Be specific.
+1. **Create**  write the acceptance criteria as numbered clauses. Be specific.
    The judge rules on exactly these words and nothing else, so a vague clause is
-   a vague ruling — and you cannot fix it afterwards.
+   a vague ruling - and you cannot fix it afterwards.
 2. Set a bounty and a work window, then **Seal**. The confirmation shows the
    exact canonical text and its SHA-256 before you sign; check it, because this
    is the last moment anything can change.
 3. Approve in your wallet. The clause hash and the money are now committed
-   on-chain. **Neither you nor the protocol can edit the criteria after this** —
+   on-chain. **Neither you nor the protocol can edit the criteria after this** -
    that is the entire point of the thing.
 4. When a worker submits, the judge rules automatically and the escrow settles
    itself. You do not approve the payment; the sealed clauses already did.
@@ -211,7 +239,7 @@ Then fund the wallet:
 ### If you are doing the work
 
 1. Open a task from **the docket** and read the sealed clauses. That is the whole
-   contract — there is no other spec, and nothing hidden.
+   contract - there is no other spec, and nothing hidden.
 2. Deliver against them and paste your work into the submission box. The judge
    cannot open files or follow links, so what you write is what it rules on:
    specific counts, named methods and honest caveats are evidence, and a bare
@@ -231,7 +259,7 @@ Then fund the wallet:
 Phantom flags the site as a possible risk. That is a **domain reputation** check,
 not an analysis of the transaction: the domain is new and `*.vercel.app` is
 heavily abused for phishing, so anything new in that namespace is treated with
-suspicion. Before approving anyway, check the simulated balance change — a
+suspicion. Before approving anyway, check the simulated balance change - a
 submission should move nothing but a fraction of a cent in SOL.
 
 ### The program keypair
@@ -246,7 +274,7 @@ earlier version of this section said it did. That was wrong, and it was tested:
 on a local validator I deployed with the keypair, deleted it, and upgraded the
 program using only its public address and the upgrade authority; an upgrade by any
 other key was refused. Upgrades are authorised by the program's **upgrade
-authority** — that is the key (or multisig) that must never be lost or leaked,
+authority** - that is the key (or multisig) that must never be lost or leaked,
 because whoever holds it can replace the program and take every escrow.
 
 The keypair is still needed to deploy the *same address* to a **new** cluster, so
@@ -265,7 +293,7 @@ The chain holds only what has to be tamper-proof:
 | Account | Holds |
 | --- | --- |
 | `Config` (singleton PDA, seeds `[b"config"]`) | admin, verifier authority, bounty mint, fee bps, fee destination |
-| `Limits` (singleton PDA, seeds `[b"limits"]`) | the bounty cap and a pause switch, both set by the admin. `create_task` **requires** it. Pausing stops new deposits only — it can never trap money already in escrow |
+| `Limits` (singleton PDA, seeds `[b"limits"]`) | the bounty cap and a pause switch, both set by the admin. `create_task` **requires** it. Pausing stops new deposits only - it can never trap money already in escrow |
 | `Task` (PDA, seeds `[b"task", creator, task_id]`) | creator, worker, mint, **rubric hash**, submission hash, bounty, deadline, state, verdict |
 | Escrow | an associated token account whose **authority is the Task PDA** |
 
@@ -315,7 +343,7 @@ worker                       |                            |
 ```
 
 The server signs exactly one instruction: `submit_verdict`. Posters and workers
-sign their own transactions — the signature is what binds the payout address to
+sign their own transactions - the signature is what binds the payout address to
 the worker, so the server must not do it for them.
 
 ---
@@ -332,7 +360,7 @@ programs/rubric/src/
 tests/rubric.ts             51 integration tests
 web/
   lib/verifier.ts           the judge
-  lib/hash.ts               canonical rubric hashing — load-bearing
+  lib/hash.ts               canonical rubric hashing - load-bearing
   lib/server/               server-only: verifier keypair, Anchor client
   app/api/                  API routes
   app/(app)/                docket, create, task/[id], my-work, stats, review
@@ -345,13 +373,13 @@ web/
 
 ## Running it locally
 
-### 1. Toolchain (Windows → WSL2)
+### 1. Toolchain (Windows  WSL2)
 
 Anchor has **no supported native-Windows build**. Both Anchor's and Solana's docs
 say to use WSL2:
 
 > "To develop Solana programs on Windows you **must** use Windows Subsystem for
-> Linux (WSL)." — solana.com/docs/intro/installation
+> Linux (WSL)." - solana.com/docs/intro/installation
 
 In PowerShell **as Administrator**, then reboot:
 
@@ -370,7 +398,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 rustup toolchain install 1.89.0
 ```
 
-Install the **pinned** Solana CLI. Do not use the `stable` URL — that currently
+Install the **pinned** Solana CLI. Do not use the `stable` URL - that currently
 resolves to the Agave 4.x line, which Anchor 1.1.2 is not tested against:
 
 ```bash
@@ -379,7 +407,7 @@ sh -c "$(curl -sSfL https://release.anza.xyz/v3.1.10/install)"
 
 Install Anchor via avm. **Check the org in this URL against
 [anchor-lang.com/docs/installation](https://www.anchor-lang.com/docs/installation)
-before running it** — the repo moved from `coral-xyz` and `cargo install --git` is
+before running it** - the repo moved from `coral-xyz` and `cargo install --git` is
 a supply-chain surface:
 
 ```bash
@@ -411,8 +439,8 @@ anchor test --validator legacy   # the integration suite, on solana-test-validat
 ```
 
 `Anchor.toml` must contain `[test]` with `upgradeable = true` (it does). The test
-validator deploys the program immutable otherwise, and `initialize_config` — which
-only accepts the program's upgrade authority — then refuses every caller, so the
+validator deploys the program immutable otherwise, and `initialize_config` - which
+only accepts the program's upgrade authority - then refuses every caller, so the
 suite dies in `before all` with `NotAdmin`.
 
 The grace-period tests (`reclaim_expired` out of `Submitted`) need a **test-only**
@@ -463,7 +491,7 @@ npm run db:seed              # optional: demo records so the UI renders
 npm run dev
 ```
 
-The app runs without the program deployed — record pages read from Postgres. Only
+The app runs without the program deployed - record pages read from Postgres. Only
 the chain-touching actions will report that the IDL or program id is missing.
 
 ---
@@ -475,14 +503,14 @@ Read this section before putting real money anywhere near this.
 **1. A single verifier key is the centralization point.** One key, held by this
 server, is the only account the program accepts a verdict from. Whoever holds it
 can approve or reject any submitted task, which means they can direct every
-escrowed bounty in the protocol. The admin can be a multisig; the verifier cannot —
+escrowed bounty in the protocol. The admin can be a multisig; the verifier cannot -
 it is one hot key, with no timelock and no second opinion. v2 replaces it with
 multi-agent consensus; until then this is the protocol's single largest trust
 assumption and it is not hidden.
 
 Three things bound the damage:
 - The bounty cap is held on-chain in `Limits`, launched at 50 USDC, and the admin
-  can change it — but never above a 1,000 USDC ceiling that is compiled into the
+  can change it - but never above a 1,000 USDC ceiling that is compiled into the
   program. **It bounds one task, not the total:** anyone may claim any open task, so
   a compromised key can reach the cap times the number of open tasks. Size a launch
   around the *sum* of open escrow. An admin-only pause stops new deposits (and
@@ -500,13 +528,13 @@ Three things bound the damage:
 None of these makes it decentralized. They make it survivable.
 
 **2. The program is unaudited.** It compiles clean and passes 49 integration
-tests (51 with the test-only build), and it is deployed to devnet — but no third
+tests (51 with the test-only build), and it is deployed to devnet - but no third
 party has reviewed it. Tests prove the failures I thought to write down. They
 say nothing about the ones I did not. Do not put real money on this.
 
 **3. The judge can be wrong.** It is a language model reading prose. The confidence
 gate (default 70) routes uncertain rulings to a human instead of settling them, and
-the code refuses to settle on any internal contradiction — but a confidently wrong
+the code refuses to settle on any internal contradiction - but a confidently wrong
 verdict will pay or refund the wrong party. There is no appeal mechanism on-chain.
 
 **4. The judge's free tier is rate limited, and a limited judge holds tasks.**
@@ -550,7 +578,7 @@ deadlines are accurate to within a slot or so, which is fine at hour granularity
 requires the worker's, the poster's, and the fee destination's token accounts to
 exist, on both the approve and reject paths. If one is closed, the verdict
 transaction fails. The verifier recreates any missing account idempotently in the
-same transaction, which closes the race — but a determined party could still hold
+same transaction, which closes the race - but a determined party could still hold
 up their own settlement, and the grace-period reclaim is the backstop.
 
 **8. Dust sent to a settled task's escrow address is unrecoverable.** Once a task
@@ -563,7 +591,7 @@ task.
 escrow uses `init`, which fails if the account already exists. Someone who
 predicts `(creator, task_id)` can pre-create the escrow ATA and make that one id
 unusable. The cost is theirs (rent per blocked id), the poster simply gets the
-next id, and no funds are at risk — but it is a cheap nuisance.
+next id, and no funds are at risk - but it is a cheap nuisance.
 
 **10. `initialize_config` must be run by the program's upgrade authority.** This is
 enforced on-chain, and it is what stops a bystander from front-running the setup
@@ -651,7 +679,7 @@ solana program set-upgrade-authority F2Uo5JUfGQtho8s9ZbwcpWBd8iJ4XvBqamUaqdjcrRx
 ```
 
 Then initialize the config once, **from the wallet that holds the upgrade
-authority** — the instruction requires the signer to be that account:
+authority** - the instruction requires the signer to be that account:
 
 ```bash
 solana-keygen new --no-bip39-passphrase -o verifier.json
@@ -659,7 +687,7 @@ solana-keygen pubkey verifier.json
 ```
 
 Put that pubkey in `initialize_config`, and the secret key in
-`VERIFIER_SECRET_KEY`. **Never commit `verifier.json`** — `.gitignore` already
+`VERIFIER_SECRET_KEY`. **Never commit `verifier.json`** - `.gitignore` already
 excludes it.
 
 **Do not deploy to mainnet from this repo's tooling.** That step is yours to run
@@ -679,8 +707,8 @@ deliberately, after an audit, and after testing on devnet with a $1 bounty.
 
 ### The 90-second demo
 
-Open a sealed task → submit deliberately non-compliant work → watch it get
-REJECTED on-chain with the cited clause → submit compliant work → watch payment
+Open a sealed task  submit deliberately non-compliant work  watch it get
+REJECTED on-chain with the cited clause  submit compliant work  watch payment
 land in under a second.
 
 ---
@@ -693,3 +721,4 @@ to run, and how to report a security issue privately.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
