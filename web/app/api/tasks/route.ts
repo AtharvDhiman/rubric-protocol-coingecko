@@ -20,6 +20,7 @@ import { CATEGORIES } from "@/lib/constants";
 import { evaluateCreate, refusalStatus } from "@/lib/limits";
 import { fetchLimits } from "@/lib/server/program";
 import { PublicKey } from "@solana/web3.js";
+import { coinGeckoAddressesFromClauses, clausesRequestCoinGecko } from "@/lib/coingecko-market";
 
 export const runtime = "nodejs";
 
@@ -72,6 +73,17 @@ export async function POST(request: Request) {
   const problems = validateRubric({ title, clauses });
   if (problems.length > 0) {
     return badRequest("The rubric is not valid.", { problems });
+  }
+
+  if (clausesRequestCoinGecko(clauses as string[])) {
+    try {
+      const addresses = coinGeckoAddressesFromClauses(clauses as string[]);
+      if (addresses.length === 0) {
+        return badRequest("A CoinGecko clause needs COINGECKO_TOKEN:<valid Solana mint address>.");
+      }
+    } catch (error) {
+      return badRequest(error instanceof Error ? error.message : "Invalid CoinGecko token marker.");
+    }
   }
 
   if (typeof bountyAmount !== "string" && typeof bountyAmount !== "number") {
