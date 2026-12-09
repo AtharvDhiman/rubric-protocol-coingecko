@@ -164,7 +164,7 @@ Include a Solana token mint in a clause using this exact marker:
 
 Example:
 
-`COINGECKO_TOKEN:So11111111111111111111111111111111111111112 The token's USD price at verification must be at least $100.`
+`COINGECKO_TOKEN:So11111111111111111111111111111111111111112 Report the token's USD price and 24-hour volume at verification, with the snapshot time and source.`
 
 When a worker submits, the server fetches current token data from CoinGecko's Solana onchain endpoint. The judge receives the token price, market cap, FDV, 24-hour volume, fetch time and a source link. It can use that snapshot only for clauses tagged with the matching mint. If CoinGecko cannot provide the requested evidence, verification returns an error and does not ask the judge to settle without it. Generic Rubric tasks continue through the existing flow without any CoinGecko call.
 
