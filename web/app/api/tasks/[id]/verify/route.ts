@@ -16,12 +16,14 @@
  *      The judge is the expensive step - API quota and up to five minutes - and its
  *      decision is thrown away if the settlement then cannot be paid for. On failure the
  *      task is left EXACTLY as it was, not marked held.
- *   3. Only then run the judge.
- *   4. If the judge held the task, record HELD and DO NOT touch the chain. A hold
+ *   3. Fetch CoinGecko evidence for any explicitly tagged rubric clauses. On failure,
+ *      leave the task Submitted and do not judge against a missing market snapshot.
+ *   4. Run the judge with that evidence, if any.
+ *   5. If the judge held the task, record HELD and DO NOT touch the chain. A hold
  *      because the judge could not be ASKED is recorded as operational and stores no
  *      ruling; a hold because it could not settle is a judgement hold and stores its
  *      verdict (see HoldKind in lib/verifier.ts).
- *   5. Otherwise sign and send the verdict (settleVerdict), then record the result. If
+ *   6. Otherwise sign and send the verdict (settleVerdict), then record the result. If
  *      THAT fails the task is held for an OPERATIONAL reason (lib/holds.ts), which is
  *      not a ruling on the work and is shown as such.
  */
