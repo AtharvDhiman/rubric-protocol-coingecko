@@ -172,7 +172,7 @@ Configure `COINGECKO_API_KEY` in `web/.env.local` and in the deployment host's s
 
 ### What is new for this hackathon
 
-The CoinGecko market-evidence adapter, tagged-clause flow, verification-route integration and judge prompt handling are the separate feature being built for the Long Tail hackathon. CoinGecko API data is used as evidence in the agent's decision path; Solana remains the escrow and settlement layer. CoinGecko data is attributed in each market snapshot. API reference: [Onchain token data](https://docs.coingecko.com/reference/token-data-contract-address).
+**Hackathon build (9 Dec 2026):** This copy adds a separate CoinGecko market-evidence adapter, tagged-clause flow, verification-route integration and judge prompt handling. CoinGecko API data is used as evidence in the agent's decision path; Solana remains the escrow and settlement layer. CoinGecko data is attributed in each market snapshot. API reference: [Onchain token data](https://docs.coingecko.com/reference/token-data-contract-address).
 
 ## Using it
 
