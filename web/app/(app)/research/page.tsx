@@ -150,7 +150,10 @@ export default function ResearchPage() {
   async function downloadEvidence(report: Report) {
     try {
       const payload = JSON.stringify({ version: 1, report, policy, checks });
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+      const bytes = new TextEncoder().encode(payload);
+      const input = new ArrayBuffer(bytes.byteLength);
+      new Uint8Array(input).set(bytes);
+      const digest = await crypto.subtle.digest("SHA-256", input);
       const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
       const file = new Blob([JSON.stringify({ sha256, payload }, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(file);
