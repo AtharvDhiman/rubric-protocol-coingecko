@@ -152,6 +152,28 @@ nothing in the interface will tell you.
 Fees are ~0.000005 SOL, so a small balance lasts a very long time — but it is not
 infinite, and there is no alarm.
 
+## Long Tail hackathon feature: CoinGecko-backed market rulings
+
+This repository is the hackathon-specific extension of Rubric. The original Solana escrow and general-purpose judge remain intact; the distinct feature for the Long Tail AI Agents track is a market-data agent that supplies live CoinGecko evidence to tagged rubric clauses before the judge can settle.
+
+### How to request a market-backed ruling
+
+Include a Solana token mint in a clause using this exact marker:
+
+`COINGECKO_TOKEN:<solana-mint-address>`
+
+Example:
+
+`COINGECKO_TOKEN:So11111111111111111111111111111111111111112 The token's USD price at verification must be at least $100.`
+
+When a worker submits, the server fetches current token data from CoinGecko's Solana onchain endpoint. The judge receives the token price, market cap, FDV, 24-hour volume, fetch time and a source link. It can use that snapshot only for clauses tagged with the matching mint. If CoinGecko cannot provide the requested evidence, verification returns an error and does not ask the judge to settle without it. Generic Rubric tasks continue through the existing flow without any CoinGecko call.
+
+Configure `COINGECKO_API_KEY` in `web/.env.local` and in the deployment host's server-side environment. Never expose it as a `NEXT_PUBLIC_*` variable or commit a real key. The example key belongs in `web/.env.example`.
+
+### What is new for this hackathon
+
+The CoinGecko market-evidence adapter, tagged-clause flow, verification-route integration and judge prompt handling are the separate feature being built for the Long Tail hackathon. CoinGecko API data is used as evidence in the agent's decision path; Solana remains the escrow and settlement layer. CoinGecko data is attributed in each market snapshot. API reference: [Onchain token data](https://docs.coingecko.com/reference/token-data-contract-address).
+
 ## Using it
 
 Live at **https://rubric-protocol.vercel.app**. It runs on Solana **devnet**, so
