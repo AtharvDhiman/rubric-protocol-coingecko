@@ -15,8 +15,8 @@
  * judge against, and the task could never be settled.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
@@ -64,17 +64,33 @@ import {
 const NETWORK_FEE_LABEL = "~0.00001 SOL";
 
 export default function CreatePage() {
+  return <Suspense fallback={<p>Loading task form...</p>}><CreateDraft /></Suspense>;
+}
+
+function CreateDraft() {
+  const requestedMint = useSearchParams().get("marketMint");
+  let mint = "";
+  if (requestedMint && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(requestedMint)) {
+    try { mint = new PublicKey(requestedMint).toBase58(); }
+    catch { /* Keep the standard draft when the mint is invalid. */ }
+  }
+  return <CreateForm key={mint} marketMint={mint} />;
+}
+
+function CreateForm({ marketMint }: { marketMint: string }) {
   const router = useRouter();
   const { publicKey, connected } = useWallet();
   const { program, usdcMint, error: idlError } = useRubricProgram();
   const { state, run, reset, busy } = useTxFlow();
 
-  const [title, setTitle] = useState("");
-  const [clauses, setClauses] = useState<string[]>([""]);
+  const [title, setTitle] = useState(marketMint ? "Research a Solana token" : "");
+  const [clauses, setClauses] = useState<string[]>([
+    marketMint ? `COINGECKO_TOKEN:${marketMint} Include the CoinGecko source, UTC observation time, USD price and 24-hour volume. State any unavailable fields.` : "",
+  ]);
   const [windowSeconds, setWindowSeconds] = useState<number>(
     WORK_WINDOWS[1].seconds
   );
-  const [category, setCategory] = useState<string>(CATEGORIES[0]);
+  const [category, setCategory] = useState<string>(marketMint ? "Verification" : CATEGORIES[0]);
   const [bounty, setBounty] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [understood, setUnderstood] = useState(false);

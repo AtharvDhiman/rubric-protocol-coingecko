@@ -17,6 +17,7 @@ import { MainnetBanner } from "./MainnetBanner";
 const NAV = [
   { href: "/docket", label: "Docket" },
   { href: "/create", label: "Create" },
+  { href: "/research", label: "Token research" },
   { href: "/my-work", label: "My work" },
   { href: "/stats", label: "Stats" },
 ];
