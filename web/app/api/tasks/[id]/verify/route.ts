@@ -32,6 +32,12 @@ import type { Prisma } from "@prisma/client";
 import { prisma, serializeBigInts } from "@/lib/db";
 import { hashVerdictHex } from "@/lib/hash";
 import { runVerdict } from "@/lib/verifier";
+import {
+  coinGeckoAddressesFromClauses,
+  clausesRequestCoinGecko,
+  fetchCoinGeckoSolanaSnapshot,
+  formatCoinGeckoEvidence,
+} from "@/lib/coingecko-market";
 import { operationalHold } from "@/lib/holds";
 import {
   prepareRuling,
@@ -75,11 +81,45 @@ export async function POST(
   const preflight = await verifierCanSettle("verify", task.id);
   if (!preflight.ok) return respond(preflight.failure);
 
-  // --- 3. Judge ------------------------------------------------------------------
+  // --- 3. Optional CoinGecko market agent ---------------------------------------
+  // Only clauses explicitly tagged COINGECKO_TOKEN:<mint> trigger API lookups.
+  // If a requested snapshot cannot be fetched, leave the task Submitted and do not
+  // ask the judge to settle without its required evidence.
+  let marketContext: string | undefined;
+  if (clausesRequestCoinGecko(task.clauses)) {
+    let addresses: string[];
+    try {
+      addresses = coinGeckoAddressesFromClauses(task.clauses);
+    } catch (error) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Invalid CoinGecko token marker." },
+        { status: 422 }
+      );
+    }
+    if (addresses.length === 0) {
+      return NextResponse.json(
+        { error: "Use COINGECKO_TOKEN:<Solana mint address> in a clause to request live market evidence." },
+        { status: 422 }
+      );
+    }
+    try {
+      const snapshots = await Promise.all(addresses.map(fetchCoinGeckoSolanaSnapshot));
+      marketContext = formatCoinGeckoEvidence(snapshots);
+    } catch (error) {
+      console.error("[verify] CoinGecko market evidence unavailable:", error instanceof Error ? error.message : error);
+      return NextResponse.json(
+        { error: "CoinGecko market evidence could not be fetched. Nothing was judged or settled; retry later." },
+        { status: 503 }
+      );
+    }
+  }
+
+  // --- 4. Judge ------------------------------------------------------------------
   // prepareRuling guarantees both are present; the types do not know that.
   const verdict = await runVerdict(
     { title: task.title, clauses: task.clauses },
-    { content: task.submissionContent as string, workerAddress: task.workerAddress as string }
+    { content: task.submissionContent as string, workerAddress: task.workerAddress as string },
+    { marketContext }
   );
 
   const reasoningHashHex = hashVerdictHex(verdict.published);
