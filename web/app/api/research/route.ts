@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { PublicKey } from "@solana/web3.js";
+import { readMintAuthorities } from "@/lib/server/research-mint";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,6 +44,7 @@ export async function GET(request: Request) {
   }
 
   try {
+    const mintAccount = readMintAuthorities(mint);
     const response = await fetch(`${CG_BASE}/onchain/networks/solana/tokens/${encodeURIComponent(mint)}?include=top_pools`, {
       headers: { "x-cg-pro-api-key": key, accept: "application/json" },
       cache: "no-store",
@@ -84,7 +86,10 @@ export async function GET(request: Request) {
       riskFlags.push("24-hour volume is over 10× reported liquidity; unusually high turnover warrants extra verification.");
     }
 
+    const fetchedAt = new Date().toISOString();
+    const authorities = await mintAccount;
     return NextResponse.json({
+      authorities,
       token: {
         mint,
         name: attributes.name ?? null,
@@ -107,7 +112,7 @@ export async function GET(request: Request) {
         ...(pool ? [{ label: "Top pool", url: pool.sourceUrl }] : []),
       ],
       attribution: "Market and onchain data provided by CoinGecko API.",
-      fetchedAt: new Date().toISOString(),
+      fetchedAt,
     }, { headers: { "cache-control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "Could not reach Coingecko. Check the mint address or try again shortly." }, { status: 502 });
