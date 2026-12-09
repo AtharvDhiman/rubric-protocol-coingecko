@@ -309,6 +309,9 @@ export default function CreatePage() {
             <p style={{ fontSize: 14, color: "var(--text-muted)", margin: "6px 0 16px" }}>
               What counts as done.
             </p>
+            <p style={{ fontSize: 13, color: "var(--text-muted)", margin: "0 0 16px" }}>
+              Optional CoinGecko market check: include <code>COINGECKO_TOKEN:&lt;mint-address&gt;</code> in a clause. Rubric will fetch a live Solana token snapshot at verification and use it only for that tagged clause. The marker is validated before you seal.
+            </p>
 
             {clauses.map((clause, i) => (
               <ClauseRow
