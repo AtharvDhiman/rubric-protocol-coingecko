@@ -93,6 +93,13 @@ const json = (payload) => ({
   body: JSON.stringify(payload),
 });
 
+if (MARKET_MINT) {
+  const health = await api("/api/health/verifier");
+  if (!health.ok || health.body?.canSettle !== true) {
+    throw new Error("The deployed verifier must be healthy before creating a market proof task.");
+  }
+}
+
 const SUBMISSION = MARKET_MINT
   ? `Devnet demonstration for ${MARKET_MINT}. Use the live CoinGecko snapshot to check the sealed 24-hour volume floor. Source: https://www.geckoterminal.com/solana/tokens/${MARKET_MINT}`
   : [
@@ -270,7 +277,8 @@ if (finalState === "SETTLED" || finalState === "REFUNDED") {
     }
     const onchainTask = await program.account.task.fetch(taskPda);
     const reasoningHash = hashVerdictHex(published);
-    if (reasoningHash !== toHex(Uint8Array.from(onchainTask.reasoningHash))) {
+    const chainHash = onchainTask.verdict?.reasoningHash;
+    if (!chainHash || reasoningHash !== toHex(Uint8Array.from(chainHash))) {
       throw new Error("The public evidence and verdict do not match Solana's reasoning hash.");
     }
     console.log("  CoinGecko 24h volume:", snapshot.volume24hUsd, "USD");

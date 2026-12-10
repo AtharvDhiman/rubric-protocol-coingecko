@@ -174,6 +174,12 @@ Open the decided task and find **Market evidence used in this ruling**. The rece
 
 If CoinGecko cannot return the requested snapshot, the attempt stops before calling the judge. The task is held for retry and escrow stays in place. Generic Rubric tasks continue through the existing flow without any CoinGecko call.
 
+### Live research and task draft
+
+![Live WOJAK and SOL comparison, with daily prices and holder concentration](docs/screenshots/long-tail-research.jpg)
+
+![Market-backed task draft with a sealed rule preview](docs/screenshots/long-tail-draft.jpg)
+
 Configure `COINGECKO_API_KEY` in `web/.env.local` and in the deployment host's server-side environment. Never expose it as a `NEXT_PUBLIC_*` variable or commit a real key. The example key belongs in `web/.env.example`.
 
 ### What is new for this hackathon
