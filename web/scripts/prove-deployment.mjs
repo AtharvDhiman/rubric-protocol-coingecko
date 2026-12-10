@@ -27,7 +27,7 @@ import { AnchorProvider, Program } from "@anchor-lang/core";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import bs58 from "bs58";
 
-import { hashSubmissionHex, fromHex } from "../lib/hash.ts";
+import { hashSubmissionHex, hashVerdictHex, fromHex, toHex } from "../lib/hash.ts";
 import { workerAuthMessage } from "../lib/worker-auth.ts";
 
 const require_ = createRequire(import.meta.url);
@@ -37,6 +37,10 @@ const APP = process.env.APP_URL ?? "https://rubric-protocol.vercel.app";
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
 const TASK_ID = process.env.TASK_ID;
 const KEYPAIR_JSON = process.env.SIGNER_KEYPAIR_JSON;
+const MARKET_MINT = process.env.MARKET_MINT
+  ? new PublicKey(process.env.MARKET_MINT).toBase58()
+  : null;
+const MARKET_VOLUME_FLOOR_USD = 20_000;
 
 if (!KEYPAIR_JSON) {
   console.error("SIGNER_KEYPAIR_JSON is required.");
@@ -47,6 +51,10 @@ const signer = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(KEYPAIR_JSON)));
 const idl = JSON.parse(fs.readFileSync("lib/idl/rubric.json", "utf8"));
 const programId = new PublicKey(idl.address);
 const conn = new Connection(RPC, "confirmed");
+
+if (MARKET_MINT && await conn.getGenesisHash() !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG") {
+  throw new Error("The market settlement proof requires Solana Devnet.");
+}
 
 class LocalWallet {
   constructor(kp) {
@@ -85,7 +93,9 @@ const json = (payload) => ({
   body: JSON.stringify(payload),
 });
 
-const SUBMISSION = [
+const SUBMISSION = MARKET_MINT
+  ? `Devnet demonstration for ${MARKET_MINT}. Use the live CoinGecko snapshot to check the sealed 24-hour volume floor. Source: https://www.geckoterminal.com/solana/tokens/${MARKET_MINT}`
+  : [
   "Rewrote the importer around a streaming parser rather than reading the file",
   "into memory. Peak RSS on the 2 GB fixture is 190 MB, measured with",
   "/usr/bin/time -v across three runs, so it stays well under the 256 MB ceiling.",
@@ -112,13 +122,15 @@ async function sealProofTask() {
   const draft = await api(
     "/api/tasks",
     json({
-      title: "Deployment check — port the CSV importer to streaming",
-      clauses: [
+      title: MARKET_MINT ? "Devnet demo — verify Long Tail token volume" : "Deployment check — port the CSV importer to streaming",
+      clauses: MARKET_MINT ? [
+        `COINGECKO_TOKEN:${MARKET_MINT} Pass only if the live CoinGecko 24-hour volume at verification is at least ${MARKET_VOLUME_FLOOR_USD} USD.`,
+      ] : [
         "The importer handles a 2 GB file without exceeding 256 MB of memory.",
         "Existing tests pass unchanged.",
         "Malformed rows are reported with a line number, not swallowed.",
       ],
-      category: "Code",
+      category: MARKET_MINT ? "Verification" : "Code",
       bountyAmount: String(baseUnits),
       deadline,
       mint: cfgMint.toBase58(),
@@ -162,6 +174,11 @@ if (!detail.ok) {
   process.exit(1);
 }
 const task = detail.body.task;
+if (MARKET_MINT && !task.clauses.some(clause =>
+  clause === `COINGECKO_TOKEN:${MARKET_MINT} Pass only if the live CoinGecko 24-hour volume at verification is at least ${MARKET_VOLUME_FLOOR_USD} USD.`
+)) {
+  throw new Error("This task does not use the market proof's sealed volume clause.");
+}
 console.log("Proving the deployment");
 console.log("  app        :", APP);
 console.log("  task       :", task.title);
@@ -241,6 +258,27 @@ console.log("  USDC after :", paid, paid > before ? `(+${(paid - before).toFixed
 
 console.log("\n" + "-".repeat(60));
 if (finalState === "SETTLED" || finalState === "REFUNDED") {
+  if (MARKET_MINT) {
+    const published = after.body.task.verdictJson;
+    const snapshot = published?.marketEvidence?.find(item => item.address === MARKET_MINT);
+    if (typeof snapshot?.volume24hUsd !== "number") {
+      throw new Error("The ruling is missing the CoinGecko volume snapshot.");
+    }
+    const shouldSettle = snapshot.volume24hUsd >= MARKET_VOLUME_FLOOR_USD;
+    if ((finalState === "SETTLED") !== shouldSettle || published.approved !== shouldSettle) {
+      throw new Error("The decision does not match the sealed volume floor.");
+    }
+    const onchainTask = await program.account.task.fetch(taskPda);
+    const reasoningHash = hashVerdictHex(published);
+    if (reasoningHash !== toHex(Uint8Array.from(onchainTask.reasoningHash))) {
+      throw new Error("The public evidence and verdict do not match Solana's reasoning hash.");
+    }
+    console.log("  CoinGecko 24h volume:", snapshot.volume24hUsd, "USD");
+    console.log("  observed:", snapshot.fetchedAt, snapshot.sourceUrl);
+    console.log("  receipt:", `${APP}/task/${taskId}`);
+    console.log("  settlement:", `https://explorer.solana.com/tx/${after.body.task.txSettle}?cluster=devnet`);
+    console.log("  verdict and evidence match the on-chain reasoning hash:", reasoningHash);
+  }
   console.log("BOTH KEYS CORRECT.");
   console.log("  The judge returned a ruling, and the verifier key was accepted");
   console.log("  by the program — which only accepts config.verifier_authority.");
@@ -253,3 +291,4 @@ if (finalState === "SETTLED" || finalState === "REFUNDED") {
 } else {
   console.log("SOMETHING IS WRONG. State is", finalState);
 }
+if (MARKET_MINT && finalState !== "SETTLED" && finalState !== "REFUNDED") process.exitCode = 1;

@@ -16,8 +16,8 @@
  *      The judge is the expensive step - API quota and up to five minutes - and its
  *      decision is thrown away if the settlement then cannot be paid for. On failure the
  *      task is left EXACTLY as it was, not marked held.
- *   3. Fetch CoinGecko evidence for any explicitly tagged rubric clauses. On failure,
- *      leave the task Submitted and do not judge against a missing market snapshot.
+ *   3. Fetch CoinGecko evidence for any explicitly tagged rubric clauses. An outage
+ *      holds the task for retry before the judge has seen it.
  *   4. Run the judge with that evidence, if any.
  *   5. If the judge held the task, record HELD and DO NOT touch the chain. A hold
  *      because the judge could not be ASKED is recorded as operational and stores no
@@ -39,6 +39,7 @@ import {
   clausesRequestCoinGecko,
   fetchCoinGeckoSolanaSnapshot,
   formatCoinGeckoEvidence,
+  type CoinGeckoSolanaSnapshot,
 } from "@/lib/coingecko-market";
 import { operationalHold } from "@/lib/holds";
 import {
@@ -85,9 +86,7 @@ export async function POST(
 
   // --- 3. Optional CoinGecko market agent ---------------------------------------
   // Only clauses explicitly tagged COINGECKO_TOKEN:<mint> trigger API lookups.
-  // If a requested snapshot cannot be fetched, leave the task Submitted and do not
-  // ask the judge to settle without its required evidence.
-  let marketContext: string | undefined;
+  let marketEvidence: CoinGeckoSolanaSnapshot[] | undefined;
   if (clausesRequestCoinGecko(task.clauses)) {
     let addresses: string[];
     try {
@@ -105,12 +104,24 @@ export async function POST(
       );
     }
     try {
-      const snapshots = await Promise.all(addresses.map(fetchCoinGeckoSolanaSnapshot));
-      marketContext = formatCoinGeckoEvidence(snapshots);
+      marketEvidence = await Promise.all(addresses.map(fetchCoinGeckoSolanaSnapshot));
     } catch (error) {
       console.error("[verify] CoinGecko market evidence unavailable:", error instanceof Error ? error.message : error);
+      // A simultaneous ruling may already have updated this record.
+      await prisma.task.updateMany({
+        where: { id, state: "SUBMITTED" },
+        data: {
+          state: "HELD",
+          heldReason: operationalHold(
+            "CoinGecko evidence is unavailable. The judge has not ruled and the escrow is untouched. Verification can be retried."
+          ),
+        },
+      });
       return NextResponse.json(
-        { error: "CoinGecko market evidence could not be fetched. Nothing was judged or settled; retry later." },
+        {
+          error: "CoinGecko evidence could not be fetched. This attempt did not run the judge.",
+          code: "MARKET_EVIDENCE_UNAVAILABLE",
+        },
         { status: 503 }
       );
     }
@@ -121,10 +132,11 @@ export async function POST(
   const verdict = await runVerdict(
     { title: task.title, clauses: task.clauses },
     { content: task.submissionContent as string, workerAddress: task.workerAddress as string },
-    { marketContext }
+    { marketContext: marketEvidence && formatCoinGeckoEvidence(marketEvidence) }
   );
 
-  const reasoningHashHex = hashVerdictHex(verdict.published);
+  // Publish the same snapshots the judge received as part of the hashed ruling.
+  const published = marketEvidence ? { ...verdict.published, marketEvidence } : verdict.published;
 
   // --- 4. Held: record it, touch nothing on-chain --------------------------------
   if (verdict.outcome === "needs_manual_review") {
@@ -154,8 +166,8 @@ export async function POST(
       where: { id },
       data: {
         state: "HELD",
-        verdictJson: verdict.published as unknown as Prisma.InputJsonValue,
-        verdictReasoningHash: reasoningHashHex,
+        verdictJson: published as unknown as Prisma.InputJsonValue,
+        verdictReasoningHash: hashVerdictHex(published),
         confidence: verdict.confidence,
         heldReason: verdict.heldReason ?? "The judge was not confident enough to settle.",
         decidedAt: new Date(),
@@ -166,7 +178,7 @@ export async function POST(
         outcome: verdict.outcome,
         heldReason: updated.heldReason,
         confidence: verdict.confidence,
-        verdict: verdict.published,
+        verdict: published,
       })
     );
   }
@@ -177,7 +189,7 @@ export async function POST(
     creator,
     approved: verdict.approved,
     confidence: verdict.confidence,
-    published: verdict.published,
+    published,
     label: "verify",
     onFailure: "hold",
   });
@@ -190,7 +202,7 @@ export async function POST(
       confidence: verdict.confidence,
       signature: settled.signature,
       state: settled.updated.state,
-      verdict: verdict.published,
+      verdict: published,
     })
   );
 }

@@ -2114,6 +2114,48 @@ select,
   overflow: hidden;
 }
 
+.market-verdict-evidence {
+  margin-top: 28px;
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  overflow-wrap: anywhere;
+}
+
+.market-verdict-evidence h2 {
+  font-size: 18px;
+  margin-bottom: 8px;
+}
+
+.market-verdict-evidence section {
+  border-top: 1px solid var(--hairline);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+.market-verdict-evidence p {
+  margin: 6px 0;
+}
+
+.market-verdict-evidence a {
+  text-decoration: underline;
+}
+
+.market-verdict-snapshot {
+  font-size: 13px;
+  margin-top: 12px;
+}
+
+.market-verdict-snapshot dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.market-verdict-snapshot dd {
+  font-weight: 600;
+}
+
 @media (max-width: 700px) {
   /* Stacked, and smaller. The oracle is supporting evidence on a phone, not the
      headline: the figures beside it are what someone actually needs to read. */

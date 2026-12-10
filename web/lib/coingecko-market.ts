@@ -15,6 +15,7 @@ export interface CoinGeckoSolanaSnapshot {
 
 function finiteNumber(value: unknown): number | null {
   if (typeof value !== "string" && typeof value !== "number") return null;
+  if (typeof value === "string" && value.trim() === "") return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -73,18 +74,18 @@ export async function fetchCoinGeckoSolanaSnapshot(address: string): Promise<Coi
   };
 }
 
-function usd(value: number | null): string {
-  return value === null ? "not supplied by CoinGecko" : "$" + value.toLocaleString("en-US", { maximumSignificantDigits: 8 });
+export function marketUsd(value: number | null): string {
+  return value === null ? "Unavailable" : "$" + String(value);
 }
 
 /** Numeric-only context: API metadata is deliberately excluded from the judge prompt. */
 export function formatCoinGeckoEvidence(snapshots: CoinGeckoSolanaSnapshot[]): string {
   return snapshots.map((snapshot) => [
     "Token mint: " + snapshot.address,
-    "Price (USD): " + usd(snapshot.priceUsd),
-    "Market cap (USD): " + usd(snapshot.marketCapUsd),
-    "Fully diluted valuation (USD): " + usd(snapshot.fdvUsd),
-    "24-hour volume (USD): " + usd(snapshot.volume24hUsd),
+    "Price (USD): " + marketUsd(snapshot.priceUsd),
+    "Market cap (USD): " + marketUsd(snapshot.marketCapUsd),
+    "Fully diluted valuation (USD): " + marketUsd(snapshot.fdvUsd),
+    "24-hour volume (USD): " + marketUsd(snapshot.volume24hUsd),
     "Fetched at (UTC): " + snapshot.fetchedAt,
     "Data source: CoinGecko Onchain API; token page: " + snapshot.sourceUrl,
   ].join("\n")).join("\n\n");

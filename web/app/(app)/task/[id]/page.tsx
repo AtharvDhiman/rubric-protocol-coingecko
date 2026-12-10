@@ -21,6 +21,8 @@ import { ReviewPanel } from "./ReviewPanel";
 import { reviewerOfModel } from "@/lib/review";
 import { Oracle, type OracleState } from "@/components/rig/Oracle";
 import { InspectionTable } from "@/components/InspectionTable";
+import { MarketVerdictEvidence } from "@/components/MarketVerdictEvidence";
+import type { CoinGeckoSolanaSnapshot } from "@/lib/coingecko-market";
 import { SolveBlock } from "@/components/SolveBlock";
 import { explorerTxUrl } from "@/lib/env";
 import { formatRecordNumber } from "@/lib/task-id";
@@ -141,6 +143,7 @@ export default async function TaskPage({
     /** The AI's model id, or `human:<address>` for a ruling by a reviewer. */
     model?: string;
     clauses: Array<{ index: number; passed: boolean; reason: string }>;
+    marketEvidence?: CoinGeckoSolanaSnapshot[];
   };
 
   const pda = taskPdaSafe(task.creatorAddress, task.onchainTaskId);
@@ -541,6 +544,15 @@ export default async function TaskPage({
                   {verdict.summary}
                 </p>
               )}
+
+              {verdict.marketEvidence?.length ? (
+                <MarketVerdictEvidence
+                  clauses={task.clauses}
+                  rulings={verdict.clauses}
+                  snapshots={verdict.marketEvidence}
+                  held={held}
+                />
+              ) : null}
 
               {/* ---- The receipt ---- */}
               {decided && (

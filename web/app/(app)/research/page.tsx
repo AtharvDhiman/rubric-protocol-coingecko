@@ -211,6 +211,7 @@ export default function ResearchPage() {
         </>}
       </section>
       {errors.length > 0 && <ul role="alert">{errors.map(error => <li key={error}>{error}</li>)}</ul>}
+      {reports.length > 0 && <p>Market data by <a href="https://www.coingecko.com/en/api/">CoinGecko API</a>.</p>}
       {reports.length > 1 && <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", textAlign: "left" }}>
           <caption>Token comparison</caption>
@@ -252,7 +253,7 @@ export default function ResearchPage() {
         </li>)}</ul> : <p>No pool details supplied by CoinGecko.</p>}
         <h3>Sources</h3>
         <ul>{active.sources.map(source => <li key={source.url}><a href={source.url}>{source.label}</a></li>)}</ul>
-        <p>Data provided by <a href="https://www.coingecko.com">CoinGecko</a>. Fetched at {new Date(active.fetchedAt).toLocaleString()}.</p>
+        <p>Data by <a href="https://www.coingecko.com/en/api/">CoinGecko API</a>. Fetched at {new Date(active.fetchedAt).toLocaleString()}.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button type="button" style={button} onClick={() => void downloadEvidence(active)}>Download evidence JSON</button>
           <button type="button" style={button} onClick={() => void copyReport(active)}>Copy source-linked report</button>

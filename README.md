@@ -1,5 +1,7 @@
 # Rubric
 
+**Long Tail AI Agents entry** · [Open the live research demo](https://rubric-protocol-coingecko.vercel.app/research) · [How to reproduce a CoinGecko-backed verdict](#how-to-request-a-market-backed-ruling)
+
 **Pay on proof, not on trust.**
 
 Rubric is an escrow protocol on Solana for work that is too subjective for a
@@ -166,7 +168,11 @@ Example:
 
 `COINGECKO_TOKEN:So11111111111111111111111111111111111111112 Report the token's USD price and 24-hour volume at verification, with the snapshot time and source.`
 
-When a worker submits, the server fetches current token data from CoinGecko's Solana onchain endpoint. The judge receives the token price, market cap, FDV, 24-hour volume, fetch time and a source link. It can use that snapshot only for clauses tagged with the matching mint. If CoinGecko cannot provide the requested evidence, verification returns an error and does not ask the judge to settle without it. Generic Rubric tasks continue through the existing flow without any CoinGecko call.
+For a decision driven by live data, open **Try a long-tail token vs SOL**, select the long-tail token, and click **Draft market-backed task**. Edit the prefilled clause to specify a measurable condition before sealing it. For example, `COINGECKO_TOKEN:<mint> CoinGecko must report 24-hour volume of at least 20000 USD at verification time.` Replace `<mint>` with the actual Solana mint. Seal with a Devnet wallet, then submit the token report as the worker. The judge fetches a fresh snapshot at submission time, so the value can differ from the research preview.
+
+Open the decided task and find **Market evidence used in this ruling**. The receipt shows the sealed clause, the clause result, and the exact CoinGecko data the judge received, with its source and retrieval time. The public task API includes the same snapshot in `verdictJson`. The onchain `reasoning_hash` commits to that verdict JSON, including its evidence. Follow the settlement transaction from the task page to Solana Explorer.
+
+If CoinGecko cannot return the requested snapshot, the attempt stops before calling the judge. The task is held for retry and escrow stays in place. Generic Rubric tasks continue through the existing flow without any CoinGecko call.
 
 Configure `COINGECKO_API_KEY` in `web/.env.local` and in the deployment host's server-side environment. Never expose it as a `NEXT_PUBLIC_*` variable or commit a real key. The example key belongs in `web/.env.example`.
 

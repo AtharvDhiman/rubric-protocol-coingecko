@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
   return {
     findUnique: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
     fetchTask: vi.fn(),
     sendVerdict: vi.fn(),
     health: vi.fn(),
@@ -22,7 +23,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/db", () => ({
-  prisma: { task: { findUnique: mocks.findUnique, update: mocks.update } },
+  prisma: { task: { findUnique: mocks.findUnique, update: mocks.update, updateMany: mocks.updateMany } },
   serializeBigInts: (v: unknown) =>
     JSON.parse(JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x))),
 }));
@@ -34,6 +35,7 @@ vi.mock("@/lib/verifier", async (importOriginal) => ({
 }));
 
 import { POST } from "@/app/api/tasks/[id]/verify/route";
+import { hashRubricHex, hashVerdict } from "@/lib/hash";
 import { isOperationalHold } from "@/lib/holds";
 import { SAMPLE_CREATORS } from "@/lib/sample-data";
 import { CLAUSES, ctx, makeOnChain, makeTask, postRequest } from "./route-test-kit";
@@ -193,6 +195,7 @@ describe("when the judge rules", () => {
     const data = mocks.update.mock.calls.at(-1)![0].data;
     expect(data.state).toBe("SETTLED");
     expect(data.verdictJson.outcome).toBe("approved");
+    expect(data.verdictJson).not.toHaveProperty("marketEvidence");
     expect(data.txSettle).toBe("SIGNATURE");
     expect(data.heldReason).toBeNull();
   });
@@ -207,6 +210,62 @@ describe("when the judge rules", () => {
     await call();
     expect(mocks.sendVerdict.mock.calls[0][0].approved).toBe(false);
     expect(mocks.update.mock.calls.at(-1)![0].data.state).toBe("REFUNDED");
+  });
+});
+
+describe("CoinGecko-backed clauses", () => {
+  const mint = "So11111111111111111111111111111111111111112";
+
+  beforeEach(() => {
+    const clauses = [`COINGECKO_TOKEN:${mint} 24-hour volume is at least 20000 USD.`, CLAUSES[1]];
+    task = makeTask({ state: "SUBMITTED", heldReason: null, clauses });
+    mocks.fetchTask.mockResolvedValue(makeOnChain({
+      rubricHashHex: hashRubricHex({ title: task.title, clauses }),
+    }));
+    vi.stubEnv("COINGECKO_API_KEY", "test-key");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("publishes the exact snapshot given to the judge and commits it with the verdict", async () => {
+    const fetchMarket = vi.fn().mockResolvedValue(Response.json({
+      data: { attributes: { price_usd: "1.234567891", volume_usd: { h24: "20500.03" }, market_cap_usd: "" } },
+    }));
+    vi.stubGlobal("fetch", fetchMarket);
+
+    const response = await call();
+    expect(response.status).toBe(200);
+    const { verdict } = await response.json();
+    expect(verdict.marketEvidence).toEqual([{
+      address: mint,
+      priceUsd: 1.234567891,
+      marketCapUsd: null,
+      fdvUsd: null,
+      volume24hUsd: 20500.03,
+      fetchedAt: expect.any(String),
+      sourceUrl: `https://www.geckoterminal.com/solana/tokens/${mint}`,
+    }]);
+    expect(mocks.runVerdict.mock.calls[0][2].marketContext).toContain("24-hour volume (USD): $20500.03");
+    expect(mocks.sendVerdict.mock.calls[0][0].reasoningHash).toEqual(hashVerdict(verdict));
+    expect(mocks.update.mock.calls.at(-1)![0].data.verdictJson).toEqual(verdict);
+    expect(fetchMarket).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an outage retryable without running the judge or overwriting a decided row", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
+
+    const response = await call();
+    expect(response.status).toBe(503);
+    expect((await response.json()).code).toBe("MARKET_EVIDENCE_UNAVAILABLE");
+    expect(mocks.runVerdict).not.toHaveBeenCalled();
+    expect(mocks.sendVerdict).not.toHaveBeenCalled();
+    expect(mocks.updateMany).toHaveBeenCalledWith({
+      where: { id: task.id, state: "SUBMITTED" },
+      data: { state: "HELD", heldReason: expect.stringContaining("CoinGecko evidence is unavailable") },
+    });
   });
 });
 
