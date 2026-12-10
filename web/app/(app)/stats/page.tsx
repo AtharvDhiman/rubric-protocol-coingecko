@@ -14,6 +14,7 @@
  * every figure inside them in the figure face (DESIGN.md), via splitFigures.
  */
 
+import { BackgroundMonitorStatus } from "@/components/BackgroundMonitorStatus";
 import { MetaRow } from "@/components/MetaRow";
 import { getTraction } from "@/lib/server/traction";
 import { TeamWalletsError } from "@/lib/team-wallets";
@@ -376,6 +377,7 @@ export default async function StatsPage() {
         </>
       )}
 
+      <BackgroundMonitorStatus />
       <MetaRow footnote="Amounts in USDC. Computed from the chain." record="RECORD INDEX · STATS" />
     </article>
   );

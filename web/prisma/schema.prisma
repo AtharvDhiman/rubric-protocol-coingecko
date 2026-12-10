@@ -72,6 +72,7 @@ model Task {
   submissionContent String?
   submissionHash    String?
   submittedAt       DateTime?
+  backgroundAttemptedAt DateTime?
 
   /// The full published verdict, exactly as hashed into `reasoningHash`.
   verdictJson          Json?
@@ -88,4 +89,22 @@ model Task {
   @@unique([creatorAddress, onchainTaskId])
   @@index([state, createdAt])
   @@index([workerAddress])
+}
+
+// Short, renewable-by-expiry claims for automated work across server instances.
+model AutomationLease {
+  id        String   @id
+  token     String
+  expiresAt DateTime
+}
+
+// Latest completed health check and retry summary, shown on the Stats page.
+model AutomationMonitor {
+  id             String   @id
+  checkedAt      DateTime
+  verifierLevel  String
+  canSettle      Boolean
+  eligible       Int
+  attempted      Int
+  outcome        String
 }

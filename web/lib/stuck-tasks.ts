@@ -3,17 +3,10 @@
  *
  * WHY THIS EXISTS
  * ---------------
- * Verification has exactly one trigger: the WORKER'S OWN BROWSER TAB, which calls
- * /api/tasks/[id]/verify right after submitting. If that call fails - the wallet
- * was empty, the RPC hiccuped, the judge errored - or the tab is simply closed
- * during a judge run that can take minutes, nothing ever calls it again. The task
- * sits in Submitted until the poster reclaims it a week after the deadline, which
- * means an honest worker is refunded-against for work nobody read.
- *
- * The route is idempotent and can be re-run at any time; what was missing is
- * anything that re-runs it. scripts/retry-stuck.ts does, and this module decides
- * WHICH tasks, as a pure function, because the script spends judge quota and a
- * wrong selection is expensive.
+ * The worker's browser starts verification immediately after submission. The
+ * scheduled monitor and scripts/retry-stuck.ts recover submissions when the tab
+ * closes or an infrastructure failure interrupts the request. This module
+ * defines eligibility and the minimum age before a submission can be retried.
  *
  * WHAT COUNTS AS STUCK
  * --------------------

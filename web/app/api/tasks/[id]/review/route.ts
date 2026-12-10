@@ -39,6 +39,7 @@ import {
   validateDecision,
 } from "@/lib/review";
 import { verifyReviewProof } from "@/lib/server/review-auth";
+import { acquireAutomationLease, releaseAutomationLease } from "@/lib/server/automation-lease";
 import {
   prepareRuling,
   settleVerdict,
@@ -120,6 +121,21 @@ export async function POST(
     );
   }
 
+  const key = `task:${id}`;
+  const token = await acquireAutomationLease(key);
+  if (!token) return json({ error: "Verification is in progress for this task.", code: "VERIFICATION_IN_PROGRESS" }, 409);
+  try {
+    return await reviewLockedTask(id, reviewerAddress, ruling);
+  } finally {
+    await releaseAutomationLease(key, token);
+  }
+}
+
+async function reviewLockedTask(
+  id: string,
+  reviewerAddress: string,
+  ruling: Parameters<typeof decisionApproves>[0]
+) {
   // --- 6. May this task be ruled on? The same checks as the AI. ------------------
   const prepared = await prepareRuling(id, { label: "review", onlyState: "HELD" });
   if (!prepared.ok) return respond(prepared.failure);
@@ -142,13 +158,17 @@ export async function POST(
   const preflight = await verifierCanSettle("review", task.id);
   if (!preflight.ok) return respond(preflight.failure);
 
-  const published = buildReviewedVerdict({
+  const humanVerdict = buildReviewedVerdict({
     decision: ruling,
     outcome,
     reviewerAddress,
     rubricTitle: task.title,
     clauseCount: task.clauses.length,
   });
+  const previous = task.verdictJson;
+  const published = previous && typeof previous === "object" && !Array.isArray(previous) && previous.agentReview
+    ? { ...humanVerdict, agentReview: previous.agentReview, marketEvidence: previous.marketEvidence }
+    : humanVerdict;
 
   const settled = await settleVerdict({
     task,

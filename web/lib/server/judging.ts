@@ -5,7 +5,8 @@ import type { Prisma, Task } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { hashRubricHex, hashSubmissionHex, hashVerdict, hashVerdictHex } from "@/lib/hash";
 import { operationalHold } from "@/lib/holds";
-import { hideSampleOnMainnet } from "@/lib/sample-data";
+import { hideSampleOnMainnet, isSampleRow } from "@/lib/sample-data";
+import { classifyStuck } from "@/lib/stuck-tasks";
 import { fetchTask, sendVerdict, type OnChainTask } from "@/lib/server/program";
 import { getVerifierHealth } from "@/lib/server/verifier-health";
 
@@ -54,7 +55,7 @@ const fail = (status: number, body: Record<string, unknown>): { ok: false; failu
  */
 export async function prepareRuling(
   id: string,
-  options: { label: string; onlyState?: "HELD" }
+  options: { label: string; onlyState?: "HELD"; background?: boolean }
 ): Promise<{ ok: true; ready: Ready } | { ok: false; failure: Failure }> {
   const { label, onlyState } = options;
 
@@ -69,6 +70,21 @@ export async function prepareRuling(
   }
   if (!task.submissionContent || !task.workerAddress) {
     return fail(409, { error: "This task has no submission to judge." });
+  }
+  const previousAgentReview = task.verdictJson && typeof task.verdictJson === "object" &&
+    !Array.isArray(task.verdictJson) && task.verdictJson.agentReview;
+  if (!onlyState && task.state === "HELD" && previousAgentReview) {
+    return fail(409, { error: "This agent review is awaiting a human ruling.", code: "HUMAN_REVIEW_REQUIRED" });
+  }
+  if (options.background) {
+    const now = new Date();
+    if (isSampleRow(task) || !classifyStuck({ ...task, hasSubmission: true }, now)) {
+      return fail(409, { error: "This task is no longer eligible for background verification.", code: "NOT_RETRYABLE" });
+    }
+    await prisma.task.update({
+      where: { id },
+      data: { backgroundAttemptedAt: now, updatedAt: task.updatedAt },
+    });
   }
 
   // --- What does the chain say? ----------------------------------------------------

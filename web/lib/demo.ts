@@ -88,6 +88,7 @@ export interface DemoTask {
   submissionContent: string | null;
   submissionHash: string | null;
   submittedAt: Date | null;
+  backgroundAttemptedAt: Date | null;
   verdictJson: DemoVerdict | null;
   verdictReasoningHash: string | null;
   confidence: number | null;
@@ -337,6 +338,7 @@ function build(seed: Seed): DemoTask {
     submissionContent: seed.submission ?? null,
     submissionHash: seed.submission ? hashSubmissionHex(seed.submission) : null,
     submittedAt,
+    backgroundAttemptedAt: null,
     verdictJson: seed.verdict ?? null,
     verdictReasoningHash: seed.verdict
       ? hashSubmissionHex(JSON.stringify(seed.verdict))

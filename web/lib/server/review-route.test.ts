@@ -31,6 +31,10 @@ vi.mock("@/lib/server/program", () => ({
   sendVerdict: mocks.sendVerdict,
 }));
 vi.mock("@/lib/server/verifier-health", () => ({ getVerifierHealth: mocks.health }));
+vi.mock("@/lib/server/automation-lease", () => ({
+  acquireAutomationLease: async () => "lease-token",
+  releaseAutomationLease: async () => {},
+}));
 
 import { POST } from "@/app/api/tasks/[id]/review/route";
 import { hashVerdict } from "@/lib/hash";

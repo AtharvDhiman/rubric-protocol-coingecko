@@ -19,6 +19,7 @@
 
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import { setTimeout as wait } from "node:timers/promises";
 import {
   Connection,
   Keypair,
@@ -41,6 +42,7 @@ const BN = require_("bn.js");
 const APP = process.env.APP_URL ?? "https://rubric-protocol.vercel.app";
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
 const TASK_ID = process.env.TASK_ID;
+const monitorSecret = process.env.PROOF_MONITOR_SECRET;
 const KEYPAIR_JSON = process.env.SIGNER_KEYPAIR_PATH
   ? fs.readFileSync(process.env.SIGNER_KEYPAIR_PATH, "utf8")
   : process.env.SIGNER_KEYPAIR_JSON;
@@ -271,8 +273,23 @@ console.log("  [3] confirm      ->", confirm.status, confirm.body?.state ?? JSON
 if (!confirm.ok) process.exit(1);
 
 // --- 3. the actual test: the deployed judge, and the deployed verifier key -
-console.log("\n  [4] POST /verify — this exercises BOTH keys…");
-const verdict = await api(`/api/tasks/${taskId}/verify`, { method: "POST" });
+let verdict;
+if (monitorSecret) {
+  const confirmedAt = Date.parse(confirm.body.submittedAt ?? "") || Date.now();
+  const delay = Math.max(0, confirmedAt + 305_000 - Date.now());
+  console.log(`\n  [4] Waiting ${Math.ceil(delay / 1_000)} seconds for background retry eligibility…`);
+  await wait(delay);
+  verdict = await api("/api/cron/monitor", {
+    headers: { authorization: `Bearer ${monitorSecret}` },
+    redirect: "error",
+  });
+  if (!verdict.ok || verdict.body?.outcome !== "settled") {
+    throw new Error(`Background retry did not settle the task: ${verdict.status} ${verdict.body?.outcome ?? ""}`);
+  }
+} else {
+  console.log("\n  [4] POST /verify — this exercises both configured keys…");
+  verdict = await api(`/api/tasks/${taskId}/verify`, { method: "POST" });
+}
 console.log("      status  :", verdict.status);
 console.log("      outcome :", verdict.body?.outcome ?? "(none)");
 if (verdict.body?.summary) console.log("      summary :", String(verdict.body.summary).slice(0, 160));
@@ -292,6 +309,15 @@ console.log("\n" + "-".repeat(60));
 if (finalState === "SETTLED" || finalState === "REFUNDED") {
   if (MARKET_MINT) {
     const published = after.body.task.verdictJson;
+    if (monitorSecret) {
+      const review = published?.agentReview;
+      if (review?.agreement !== "agreed" || review.agents?.length !== 2 ||
+          !review.agents.some(agent => agent.role === "judge") ||
+          !review.agents.some(agent => agent.role === "market-auditor")) {
+        throw new Error("The background verdict is missing the two independent agent reviews.");
+      }
+      console.log("  Agreed agent reviews:", review.agents.map(agent => `${agent.role} (${agent.model})`).join(", "));
+    }
     const snapshot = published?.marketEvidence?.find(item => item.address === MARKET_MINT);
     if (typeof snapshot?.volume24hUsd !== "number") {
       throw new Error("The ruling is missing the CoinGecko volume snapshot.");

@@ -147,10 +147,16 @@ reason [section 3](#3-when-tasks-are-stuck) exists.
 
 ## 3. When tasks are stuck
 
-Verification has one trigger: **the worker's own browser tab** calls the verify
-route right after submitting. If that call fails, or the tab is closed during a
-judge run that can take minutes, **nothing calls it again.** That is the gap this
-section closes.
+The worker's browser calls the verify route after submitting. The Vercel monitor
+checks verifier health daily and can recover one submission that has been waiting
+for at least five minutes, including a hold caused by an infrastructure failure.
+It skips seeded records and judgement holds. Stats shows the last completed check,
+health, queue size, and retry outcome. The configured daily window starts at 06:00 UTC.
+
+Set `CRON_SECRET` in Vercel Production and deploy the database migration. The
+schedule in `web/vercel.json` calls `GET /api/cron/monitor` with that bearer token.
+For an on-demand check, call the same route with the token from the server
+environment. Function logs record unhealthy levels and failed retries.
 
 ### Retry them
 
@@ -182,13 +188,13 @@ What it does and does not do:
   anything already decided. A task younger than `--older-than` minutes (default 5,
   never below 1) is presumed to be mid-judge and is left alone.
 
-**Run one copy at a time.** Two runs at once will judge the same task twice.
+Run one copy at a time to keep operator logs straightforward. The server leases
+each task while a verification or a human ruling is in progress.
 
-### Run it on a schedule (optional)
+### Additional retries from a separate scheduler
 
-Nothing schedules it for you; the choice not to use a platform cron was deliberate.
-If you want it automatic, run it from any machine that has `DATABASE_URL`, with a
-lock so overlapping runs cannot happen:
+Operators with a larger queue can schedule the script from a machine with
+`DATABASE_URL` and a lock to keep operator runs from overlapping:
 
 ```cron
 */30 * * * * cd /path/to/rubric/web && flock -n /tmp/rubric-retry.lock npx tsx scripts/retry-stuck.ts --base-url https://<your-host> --run --limit 3

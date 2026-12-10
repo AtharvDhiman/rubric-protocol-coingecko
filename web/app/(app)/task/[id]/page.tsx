@@ -21,7 +21,9 @@ import { ReviewPanel } from "./ReviewPanel";
 import { reviewerOfModel } from "@/lib/review";
 import { Oracle, type OracleState } from "@/components/rig/Oracle";
 import { InspectionTable } from "@/components/InspectionTable";
+import { AgentReviews } from "@/components/AgentReviews";
 import { MarketVerdictEvidence } from "@/components/MarketVerdictEvidence";
+import type { AgentReview } from "@/lib/agent-verification";
 import type { CoinGeckoSolanaSnapshot } from "@/lib/coingecko-market";
 import { SolveBlock } from "@/components/SolveBlock";
 import { explorerTxUrl } from "@/lib/env";
@@ -144,6 +146,7 @@ export default async function TaskPage({
     model?: string;
     clauses: Array<{ index: number; passed: boolean; reason: string }>;
     marketEvidence?: CoinGeckoSolanaSnapshot[];
+    agentReview?: AgentReview;
   };
 
   const pda = taskPdaSafe(task.creatorAddress, task.onchainTaskId);
@@ -524,6 +527,8 @@ export default async function TaskPage({
                   held={held}
                 />
               ) : null}
+
+              {verdict.agentReview && <AgentReviews review={verdict.agentReview} />}
 
               {/* ---- The receipt ---- */}
               {decided && (

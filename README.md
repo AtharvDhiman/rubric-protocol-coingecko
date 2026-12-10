@@ -31,7 +31,7 @@ the reasoning is public and its hash is on-chain.
 | API routes + Prisma schema | Written; compile and typecheck clean |
 | Frontend (4 screens) | Built. `next build` passes |
 | Devnet deploy | **Live** at `F2Uo5JUfGQtho8s9ZbwcpWBd8iJ4XvBqamUaqdjcrRxz`, config initialized |
-| Verifier operations: a wallet health check, a keyless retry script, key rotation with no gap, and a planner for the admin multisig | Built and tested. See [docs/verifier-runbook.md](docs/verifier-runbook.md). **The alert needs an external monitor you set up** — nothing here sends one |
+| Verifier operations | The daily background monitor checks verifier health and retries eligible submissions. [Stats](https://rubric-protocol-coingecko.vercel.app/stats) shows the latest run. See the [verifier runbook](docs/verifier-runbook.md) for manual recovery and key rotation. |
 | Judge resilience (backoff, opt-in fallback model, outages recorded as "not a ruling") and human review of held tasks | Built and tested; review is **off unless `REVIEWER_ADDRESSES` is set**. See [docs/dispute-design.md](docs/dispute-design.md). The review panel has not been exercised with a real wallet |
 | Traction figures computed from the chain (a read-only script, a `/stats` page and `/api/stats`), and a launch plan | Built and tested, and seen only on devnet, where the page is headed **TEST NETWORK — NOT TRACTION**. The figures are activity, not demand, and the team's own wallets are set aside only if declared in `TEAM_WALLETS`. See [docs/launch-plan.md](docs/launch-plan.md) |
 
@@ -196,6 +196,8 @@ On 10 Dec 2026, two team-run Devnet tasks checked the same long-tail WOJAK mint 
 To reproduce a case from `web/`, set `APP_URL` to the hackathon deployment, `MARKET_MINT` to `8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump`, and `MARKET_VOLUME_FLOOR_USD` to a whole dollar threshold. Set `SIGNER_KEYPAIR_PATH` and `WORKER_KEYPAIR_PATH` to your own separate funded Devnet wallets. Run `npx tsx scripts/prove-deployment.mjs`. The script seals one 1 USDC test bounty and checks the live verdict, worker balance, and on-chain reasoning hash.
 
 Configure `COINGECKO_API_KEY` in `web/.env.local` and in the deployment host's server-side environment. Never expose it as a `NEXT_PUBLIC_*` variable or commit a real key. The example key belongs in `web/.env.example`.
+
+New CoinGecko-backed tasks use an independent rubric judge and market evidence auditor. Both read the same snapshot and sealed rubric. Automatic settlement requires both to agree on the outcome and every clause. The task receipt publishes both reviews and binds them to the on-chain reasoning hash. Disagreement or an inconclusive review holds escrow for an authorized human review.
 
 ### What is new for this hackathon
 
@@ -535,8 +537,8 @@ Three things bound the damage:
   used to look exactly like a broken judge), the app refuses to spend judge quota it
   cannot settle, rotation has no window in which verdicts bounce, and a planner
   checks an admin action against the chain before the multisig signs it. All of it is
-  in [docs/verifier-runbook.md](docs/verifier-runbook.md). The low-balance alert is
-  an **external monitor you must set up**; until you do, it does not exist.
+  in [docs/verifier-runbook.md](docs/verifier-runbook.md). The scheduled monitor
+  records low balances in the dashboard and function logs.
 
 None of these makes it decentralized. They make it survivable.
 
@@ -641,13 +643,10 @@ buttons that sign a transaction. It tells people what to check and to not sign i
 does not match; it never tells anyone to ignore a warning. Moving to a domain of your own
 needs no code change: see [docs/custom-domain.md](docs/custom-domain.md).
 
-**12. Nothing retries a stuck verdict on its own.** Verification is triggered once,
-by the worker's own browser tab. If that call fails or the tab is closed mid-judge,
-the task waits. `web/scripts/retry-stuck.ts` re-runs it, but a person (or a job you
-schedule) has to run it. Until then the worker waits, and if it is never judged the
-poster can `reclaim_expired` a week after the deadline and take the bounty back
-**even though the work was done and nobody read it**. The retry script needs no key
-and is built to stop rather than push on, but it is not an automatic safety net.
+**12. Background recovery runs daily.** The worker's browser starts the first
+verification immediately. Once per day the Vercel monitor checks verifier health
+and retries one submission left waiting for at least five minutes. Operators can
+run `web/scripts/retry-stuck.ts` for an urgent retry or a larger queue.
 
 ---
 

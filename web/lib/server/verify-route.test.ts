@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => {
     sendVerdict: vi.fn(),
     health: vi.fn(),
     runVerdict: vi.fn(),
+    acquireLease: vi.fn(),
   };
 });
 
@@ -29,6 +30,10 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/server/program", () => ({ fetchTask: mocks.fetchTask, sendVerdict: mocks.sendVerdict }));
 vi.mock("@/lib/server/verifier-health", () => ({ getVerifierHealth: mocks.health }));
+vi.mock("@/lib/server/automation-lease", () => ({
+  acquireAutomationLease: mocks.acquireLease,
+  releaseAutomationLease: async () => {},
+}));
 vi.mock("@/lib/verifier", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/verifier")>()),
   runVerdict: mocks.runVerdict,
@@ -70,7 +75,7 @@ const approvedVerdict = () => ({
 const call = () => POST(postRequest({}, "/api/tasks/task1/verify"), ctx());
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   task = makeTask({ state: "SUBMITTED", heldReason: null });
   mocks.findUnique.mockImplementation(async () => task);
   mocks.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ ...task, ...data }));
@@ -78,9 +83,18 @@ beforeEach(() => {
   mocks.sendVerdict.mockResolvedValue("SIGNATURE");
   mocks.health.mockResolvedValue({ canSettle: true, ok: true, level: "ok", message: "fine" });
   mocks.runVerdict.mockResolvedValue(approvedVerdict());
+  mocks.acquireLease.mockResolvedValue("lease-token");
 });
 
 describe("before any judging", () => {
+  it("does not start a second verification for a leased task", async () => {
+    mocks.acquireLease.mockResolvedValue(null);
+    const res = await call();
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("VERIFICATION_IN_PROGRESS");
+    expect(mocks.runVerdict).not.toHaveBeenCalled();
+  });
+
   it("404s for a task that does not exist, and judges nothing", async () => {
     mocks.findUnique.mockResolvedValue(null);
     expect((await call()).status).toBe(404);
@@ -249,9 +263,56 @@ describe("CoinGecko-backed clauses", () => {
       sourceUrl: `https://www.geckoterminal.com/solana/tokens/${mint}`,
     }]);
     expect(mocks.runVerdict.mock.calls[0][2].marketContext).toContain("24-hour volume (USD): $20500.03");
+    expect(mocks.runVerdict).toHaveBeenCalledTimes(2);
+    expect(mocks.runVerdict.mock.calls[1][2]).toEqual({
+      marketContext: mocks.runVerdict.mock.calls[0][2].marketContext,
+      role: "market-auditor",
+    });
+    expect(verdict.agentReview).toMatchObject({
+      agreement: "agreed",
+      agents: [{ role: "judge", outcome: "approved" }, { role: "market-auditor", outcome: "approved" }],
+    });
     expect(mocks.sendVerdict.mock.calls[0][0].reasoningHash).toEqual(hashVerdict(verdict));
     expect(mocks.update.mock.calls.at(-1)![0].data.verdictJson).toEqual(verdict);
     expect(fetchMarket).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps escrow locked when both agents reject on different clauses", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({
+      data: { attributes: { price_usd: "1.23", volume_usd: { h24: "20500.03" } } },
+    })));
+    for (const failedIndex of [0, 1]) {
+      const clauses = published().clauses.map((clause) => ({ ...clause, passed: clause.index !== failedIndex }));
+      const rejection = { outcome: "rejected", approved: false, clauses };
+      mocks.runVerdict.mockResolvedValueOnce({
+        ...approvedVerdict(), ...rejection, published: published(rejection),
+      });
+    }
+
+    const response = await call();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      outcome: "needs_manual_review", verdict: { agentReview: { agreement: "disagreed" } },
+    });
+    expect(mocks.sendVerdict).not.toHaveBeenCalled();
+    expect(isOperationalHold(mocks.update.mock.calls.at(-1)![0].data.heldReason)).toBe(false);
+  });
+
+  it("keeps an auditor outage retryable when the primary agent reached a verdict", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({
+      data: { attributes: { price_usd: "1.23", volume_usd: { h24: "20500.03" } } },
+    })));
+    const outage = { outcome: "needs_manual_review", approved: false, clauses: [], confidence: 0 };
+    mocks.runVerdict.mockResolvedValueOnce(approvedVerdict()).mockResolvedValueOnce({
+      ...approvedVerdict(), ...outage, published: published(outage), holdKind: "operational",
+    });
+    const response = await call();
+    expect(response.status).toBe(503);
+    expect((await response.json()).code).toBe("JUDGE_UNAVAILABLE");
+    expect(mocks.sendVerdict).not.toHaveBeenCalled();
+    const data = mocks.update.mock.calls.at(-1)![0].data;
+    expect(isOperationalHold(data.heldReason)).toBe(true);
+    expect(data).not.toHaveProperty("verdictJson");
   });
 
   it("keeps an outage retryable without running the judge or overwriting a decided row", async () => {
