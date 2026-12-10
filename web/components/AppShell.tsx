@@ -10,7 +10,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SolanaMark } from "./SolanaMark";
+import { RubricMark } from "./RubricMark";
 import { ConnectWallet } from "./ConnectWallet";
 import { MainnetBanner } from "./MainnetBanner";
 
@@ -62,7 +62,7 @@ export function AppHeader() {
             letterSpacing: "-0.01em",
           }}
         >
-          <SolanaMark size={16} />
+          <RubricMark size={24} />
           Rubric
         </Link>
 
