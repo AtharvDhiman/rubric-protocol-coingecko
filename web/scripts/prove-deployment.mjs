@@ -12,6 +12,9 @@
  * shows up as a settle that the chain rejects. Both are visible from outside.
  *
  *   SIGNER_KEYPAIR_JSON='[...]' TASK_ID=... npx tsx scripts/prove-deployment.mjs
+ *
+ * SIGNER_KEYPAIR_PATH avoids putting the key in the command line or environment.
+ * For a market proof, WORKER_KEYPAIR_PATH supplies a separate funded Devnet worker.
  */
 
 import fs from "node:fs";
@@ -20,9 +23,11 @@ import {
   Connection,
   Keypair,
   PublicKey,
+  Transaction,
   VersionedTransaction,
+  sendAndConfirmTransaction,
 } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync, getAccount } from "@solana/spl-token";
+import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, getAccount } from "@solana/spl-token";
 import { AnchorProvider, Program } from "@anchor-lang/core";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import bs58 from "bs58";
@@ -36,18 +41,29 @@ const BN = require_("bn.js");
 const APP = process.env.APP_URL ?? "https://rubric-protocol.vercel.app";
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
 const TASK_ID = process.env.TASK_ID;
-const KEYPAIR_JSON = process.env.SIGNER_KEYPAIR_JSON;
+const KEYPAIR_JSON = process.env.SIGNER_KEYPAIR_PATH
+  ? fs.readFileSync(process.env.SIGNER_KEYPAIR_PATH, "utf8")
+  : process.env.SIGNER_KEYPAIR_JSON;
 const MARKET_MINT = process.env.MARKET_MINT
   ? new PublicKey(process.env.MARKET_MINT).toBase58()
   : null;
-const MARKET_VOLUME_FLOOR_USD = 20_000;
+const MARKET_VOLUME_FLOOR_USD = Number(process.env.MARKET_VOLUME_FLOOR_USD ?? 20_000);
+if (MARKET_MINT && (!Number.isSafeInteger(MARKET_VOLUME_FLOOR_USD) || MARKET_VOLUME_FLOOR_USD <= 0)) {
+  throw new Error("MARKET_VOLUME_FLOOR_USD must be a positive whole dollar amount.");
+}
+const marketClause = MARKET_MINT
+  ? `COINGECKO_TOKEN:${MARKET_MINT} Pass only if the live CoinGecko 24-hour volume at verification is at least ${MARKET_VOLUME_FLOOR_USD} USD.`
+  : null;
 
 if (!KEYPAIR_JSON) {
-  console.error("SIGNER_KEYPAIR_JSON is required.");
+  console.error("Set SIGNER_KEYPAIR_PATH or SIGNER_KEYPAIR_JSON.");
   process.exit(1);
 }
 
 const signer = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(KEYPAIR_JSON)));
+const worker = process.env.WORKER_KEYPAIR_PATH
+  ? Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(process.env.WORKER_KEYPAIR_PATH, "utf8"))))
+  : signer;
 const idl = JSON.parse(fs.readFileSync("lib/idl/rubric.json", "utf8"));
 const programId = new PublicKey(idl.address);
 const conn = new Connection(RPC, "confirmed");
@@ -71,10 +87,11 @@ class LocalWallet {
   }
 }
 
-const program = new Program(
+const programFor = keypair => new Program(
   idl,
-  new AnchorProvider(conn, new LocalWallet(signer), { commitment: "confirmed" })
+  new AnchorProvider(conn, new LocalWallet(keypair), { commitment: "confirmed" })
 );
+const program = programFor(signer);
 
 async function api(route, init) {
   const r = await fetch(`${APP}${route}`, init);
@@ -97,6 +114,10 @@ if (MARKET_MINT) {
   const health = await api("/api/health/verifier");
   if (!health.ok || health.body?.canSettle !== true) {
     throw new Error("The deployed verifier must be healthy before creating a market proof task.");
+  }
+  const limits = await api("/api/limits");
+  if (!limits.ok || !limits.body?.initialised || limits.body.paused || BigInt(limits.body.maxBounty) < 1_000_000n) {
+    throw new Error("The deployed program must accept a 1 USDC test bounty.");
   }
 }
 
@@ -130,9 +151,7 @@ async function sealProofTask() {
     "/api/tasks",
     json({
       title: MARKET_MINT ? "Devnet demo — verify Long Tail token volume" : "Deployment check — port the CSV importer to streaming",
-      clauses: MARKET_MINT ? [
-        `COINGECKO_TOKEN:${MARKET_MINT} Pass only if the live CoinGecko 24-hour volume at verification is at least ${MARKET_VOLUME_FLOOR_USD} USD.`,
-      ] : [
+      clauses: marketClause ? [marketClause] : [
         "The importer handles a 2 GB file without exceeding 256 MB of memory.",
         "Existing tests pass unchanged.",
         "Malformed rows are reported with a line number, not swallowed.",
@@ -181,21 +200,26 @@ if (!detail.ok) {
   process.exit(1);
 }
 const task = detail.body.task;
-if (MARKET_MINT && !task.clauses.some(clause =>
-  clause === `COINGECKO_TOKEN:${MARKET_MINT} Pass only if the live CoinGecko 24-hour volume at verification is at least ${MARKET_VOLUME_FLOOR_USD} USD.`
-)) {
+if (marketClause && (task.clauses.length !== 1 || task.clauses[0] !== marketClause)) {
   throw new Error("This task does not use the market proof's sealed volume clause.");
 }
 console.log("Proving the deployment");
 console.log("  app        :", APP);
 console.log("  task       :", task.title);
 console.log("  state      :", task.state);
-console.log("  signer     :", signer.publicKey.toBase58());
+console.log("  poster     :", task.creatorAddress);
+console.log("  worker     :", worker.publicKey.toBase58());
 
 const mint = new PublicKey(task.mint);
-const ata = getAssociatedTokenAddressSync(mint, signer.publicKey);
-const before = Number((await getAccount(conn, ata)).amount) / 1e6;
-console.log("  USDC before:", before);
+const ata = getAssociatedTokenAddressSync(mint, worker.publicKey);
+if (!worker.publicKey.equals(signer.publicKey) && !(await conn.getAccountInfo(ata))) {
+  const createAta = createAssociatedTokenAccountIdempotentInstruction(
+    signer.publicKey, ata, worker.publicKey, mint
+  );
+  await sendAndConfirmTransaction(conn, new Transaction().add(createAta), [signer]);
+}
+const before = (await getAccount(conn, ata)).amount;
+console.log("  Worker USDC before:", Number(before) / 1e6);
 
 // --- 1. submit through the deployed API, signed --------------------------
 const submissionHash = hashSubmissionHex(SUBMISSION);
@@ -204,19 +228,19 @@ const proofSig = ed25519.sign(
   new TextEncoder().encode(
     workerAuthMessage({
       taskId,
-      workerAddress: signer.publicKey.toBase58(),
+      workerAddress: worker.publicKey.toBase58(),
       submissionHash,
       issuedAt,
     })
   ),
-  signer.secretKey.slice(0, 32)
+  worker.secretKey.slice(0, 32)
 );
 
 const submit = await api(
   `/api/tasks/${taskId}/submit`,
   json({
     content: SUBMISSION,
-    workerAddress: signer.publicKey.toBase58(),
+    workerAddress: worker.publicKey.toBase58(),
     proof: { signature: bs58.encode(proofSig), issuedAt },
   })
 );
@@ -231,10 +255,10 @@ const taskPda = PublicKey.findProgramAddressSync(
   programId
 )[0];
 
-const sig = await program.methods
+const sig = await programFor(worker).methods
   .submitWork(Array.from(fromHex(submit.body.submissionHash)))
   .accounts({
-    worker: signer.publicKey,
+    worker: worker.publicKey,
     task: taskPda,
     mint,
     workerTokenAccount: ata,
@@ -260,8 +284,9 @@ const held = after.body?.task?.heldReason;
 console.log("\n  final state:", finalState);
 if (held) console.log("  held reason:", held);
 
-const paid = Number((await getAccount(conn, ata)).amount) / 1e6;
-console.log("  USDC after :", paid, paid > before ? `(+${(paid - before).toFixed(2)} — escrow released)` : "(unchanged)");
+const workerBalance = (await getAccount(conn, ata)).amount;
+const workerDelta = workerBalance - before;
+console.log("  Worker USDC after:", Number(workerBalance) / 1e6, `(delta ${Number(workerDelta) / 1e6})`);
 
 console.log("\n" + "-".repeat(60));
 if (finalState === "SETTLED" || finalState === "REFUNDED") {
@@ -276,6 +301,15 @@ if (finalState === "SETTLED" || finalState === "REFUNDED") {
       throw new Error("The decision does not match the sealed volume floor.");
     }
     const onchainTask = await program.account.task.fetch(taskPda);
+    if (!worker.publicKey.equals(new PublicKey(task.creatorAddress))) {
+      const configPda = PublicKey.findProgramAddressSync([Buffer.from("config")], programId)[0];
+      const { feeBps } = await program.account.config.fetch(configPda);
+      const bounty = BigInt(task.bountyAmount);
+      const expectedDelta = shouldSettle ? bounty - (bounty * BigInt(feeBps)) / 10_000n : 0n;
+      if (workerDelta !== expectedDelta) {
+        throw new Error("The worker's Devnet USDC balance does not match the settlement.");
+      }
+    }
     const reasoningHash = hashVerdictHex(published);
     const chainHash = onchainTask.verdict?.reasoningHash;
     if (!chainHash || reasoningHash !== toHex(Uint8Array.from(chainHash))) {
@@ -284,6 +318,8 @@ if (finalState === "SETTLED" || finalState === "REFUNDED") {
     console.log("  CoinGecko 24h volume:", snapshot.volume24hUsd, "USD");
     console.log("  observed:", snapshot.fetchedAt, snapshot.sourceUrl);
     console.log("  receipt:", `${APP}/task/${taskId}`);
+    console.log("  sealed:", `https://explorer.solana.com/tx/${after.body.task.txCreate}?cluster=devnet`);
+    console.log("  submitted:", `https://explorer.solana.com/tx/${after.body.task.txSubmit}?cluster=devnet`);
     console.log("  settlement:", `https://explorer.solana.com/tx/${after.body.task.txSettle}?cluster=devnet`);
     console.log("  verdict and evidence match the on-chain reasoning hash:", reasoningHash);
   }

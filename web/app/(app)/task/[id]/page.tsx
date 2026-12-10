@@ -241,7 +241,7 @@ export default async function TaskPage({
         className="app-two-col"
         style={{
           display: "grid",
-          gridTemplateColumns: "1fr 1fr",
+          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
           gap: 40,
           marginTop: 32,
           alignItems: "start",
@@ -320,6 +320,7 @@ export default async function TaskPage({
           style={{
             borderLeft: "1px solid var(--border)",
             paddingLeft: 40,
+            minWidth: 0,
           }}
         >
           <h2 className="label" style={{ fontSize: 10, marginBottom: 12 }}>
@@ -345,6 +346,7 @@ export default async function TaskPage({
                   fontSize: 15,
                   margin: "10px 0 12px",
                   whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere",
                   lineHeight: 1.6,
                 }}
               >

@@ -180,6 +180,17 @@ If CoinGecko cannot return the requested snapshot, the attempt stops before call
 
 ![Market-backed task draft with a sealed rule preview](docs/screenshots/long-tail-draft.jpg)
 
+### Verified Long Tail settlement
+
+On 10 Dec 2026, two team-run Devnet tasks checked the same long-tail WOJAK mint against different sealed volume floors. CoinGecko reported $14,202.78 in 24-hour volume at verification. Both published verdicts, including their CoinGecko snapshots, matched the reasoning hashes stored by the Solana program.
+
+| Sealed floor | Agent outcome | Test USDC movement | Evidence |
+| --- | --- | --- | --- |
+| $10,000 | Approved | Worker received 0.98 from a 1.00 bounty | [Task receipt](https://rubric-protocol-coingecko.vercel.app/task/cmxh4qfg7000008ie0jct1bdj) · [Devnet transaction](https://explorer.solana.com/tx/3foK8cZfZjneri7WBHdXceQyhULp7Vb6ejScen1DPvgaFZVhdhdZvR73u3eySrUuxbSXvUASr1s6J8k2Yoi1qbcs?cluster=devnet) |
+| $20,000 | Rejected | Poster received the full 1.00 refund | [Task receipt](https://rubric-protocol-coingecko.vercel.app/task/cmxh4r2c7000108ieb4qv8n1c) · [Devnet transaction](https://explorer.solana.com/tx/roZjGWVbwGWAc3veBvuyeXqtZa7AetT8jU7G6bpHmCCe9TS8kAcp6Sju4KBHT3rGVZ2iuz4GvThNdR4BufcC96Q?cluster=devnet) |
+
+To reproduce a case from `web/`, set `APP_URL` to the hackathon deployment, `MARKET_MINT` to `8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump`, and `MARKET_VOLUME_FLOOR_USD` to a whole dollar threshold. Set `SIGNER_KEYPAIR_PATH` and `WORKER_KEYPAIR_PATH` to your own separate funded Devnet wallets. Run `npx tsx scripts/prove-deployment.mjs`. The script seals one 1 USDC test bounty and checks the live verdict, worker balance, and on-chain reasoning hash.
+
 Configure `COINGECKO_API_KEY` in `web/.env.local` and in the deployment host's server-side environment. Never expose it as a `NEXT_PUBLIC_*` variable or commit a real key. The example key belongs in `web/.env.example`.
 
 ### What is new for this hackathon
@@ -638,11 +649,14 @@ and is built to stop rather than push on, but it is not an automatic safety net.
 
 ## Deploying to devnet
 
+Fund the upgrade authority with test SOL from the [Solana Devnet faucet](https://faucet.solana.com/). Build an sBPFv3 binary for uploads and upgrades. Check that the ELF flags report `0x3` and use an sBPFv3-capable deployment CLI such as Agave 4.4.1.
+
 ```bash
-solana config set --url devnet
-solana airdrop 2
-anchor build
-anchor deploy --provider.cluster devnet
+cargo-build-sbf --arch v3 --tools-version v1.57 --manifest-path programs/rubric/Cargo.toml
+readelf -h target/deploy/rubric.so | grep Flags
+solana program deploy target/deploy/rubric.so \
+  --program-id F2Uo5JUfGQtho8s9ZbwcpWBd8iJ4XvBqamUaqdjcrRxz \
+  --url devnet
 ```
 
 ### The devnet deployment
@@ -651,16 +665,12 @@ anchor deploy --provider.cluster devnet
 Program Id   F2Uo5JUfGQtho8s9ZbwcpWBd8iJ4XvBqamUaqdjcrRxz
 ProgramData  5fhXV18Qs7U5dtfaRL2neoa2sAMezKr6Pjuuxmc23QiH
 Config PDA   4q6XLrWj6FTJA2YnC5S9ZKDEahMVTEYZ6mX9td35fMX2   (initialized)
-Data length  352,376 bytes      Rent  2.45374104 SOL
+Limits PDA   CdAnfnDRSrWkQGHUxUhMJa1BcPg1RCzWPMCAbVC1UmXM   (50 test USDC per bounty)
+Binary       338,128 bytes, sBPFv3
+Deployed at  slot 531440933
 ```
 
-Deployed with `--max-len` at exactly the binary size. This section used to say the default
-allocates twice that and that the deployment could therefore only ever be upgraded to a
-binary of the same size or smaller. **Both were wrong.** The CLI's default is the binary's own
-length, and an upgrade to a larger binary extends the account automatically and charges the
-extra rent (checked on devnet with throwaway programs: 32,736 more bytes cost about 0.17 SOL).
-The current source builds to 385,112 bytes, larger than this deployment's 352,376, so
-upgrading it will need that extra rent.
+The [program upgrade](https://explorer.solana.com/tx/63yEDahVHUEBH8ws2dyDwXkBZqh5SYLLhnQHzWyDQc5bvrjNyjNWW8tGido37bYkCmqfExjm17uqaEktdVBViE8o?cluster=devnet) and [bounty cap initialization](https://explorer.solana.com/tx/eMxnvZz3n4cFeUhPbhhB7397hGij7hBBvxNLDUvYpCBRb1QeE9VE7CoPi8vhsncLB34V6JcopEARFSq3Md8eKDA?cluster=devnet) are public on Devnet. A larger binary can require additional account rent and a separately funded upload buffer.
 
 Do **not** `solana program close` this program to redeploy it: a closed program id can never
 be reused (*"Program ... has been closed, use a new Program Id"*), and the web app, the
