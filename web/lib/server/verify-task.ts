@@ -45,6 +45,7 @@ import {
   type CoinGeckoSolanaSnapshot,
 } from "@/lib/coingecko-market";
 import { operationalHold } from "@/lib/holds";
+import { evaluateMarketClauses, marketReviewAgrees, type MarketCheck } from "@/lib/market-policy";
 import { acquireAutomationLease, releaseAutomationLease } from "@/lib/server/automation-lease";
 import {
   prepareRuling,
@@ -55,6 +56,19 @@ import {
 
 const respond = (failure: Failure) =>
   NextResponse.json(failure.body, { status: failure.status });
+
+async function holdMarketVerification(id: string, marketChecks: MarketCheck[], extra: object = {}) {
+  const heldReason = marketChecks.find(check => check.result === "HOLD")?.reason
+    ?? "An agent disagreed with the deterministic market comparison. Escrow requires human review.";
+  const retryable = marketChecks.every(check => check.policy) && marketChecks.some(check => check.result === "HOLD");
+  const published = { ...extra, outcome: "needs_manual_review", approved: false,
+    clauses: [], confidence: 0, summary: heldReason, marketChecks };
+  await prisma.task.update({ where: { id }, data: {
+    state: "HELD", heldReason: retryable ? operationalHold(heldReason) : heldReason, confidence: 0, decidedAt: new Date(),
+    verdictJson: published as unknown as Prisma.InputJsonValue, verdictReasoningHash: hashVerdictHex(published),
+  } });
+  return NextResponse.json({ outcome: "needs_manual_review", heldReason, confidence: 0, verdict: published });
+}
 
 export async function verifyTask(id: string, options: { background?: boolean } = {}) {
   // No database, so there is nothing to write to. Say so plainly rather than
@@ -98,7 +112,11 @@ async function verifyLockedTask(id: string, background: boolean) {
   // --- 3. Optional CoinGecko market agent ---------------------------------------
   // Only clauses explicitly tagged COINGECKO_TOKEN:<mint> trigger API lookups.
   let marketEvidence: CoinGeckoSolanaSnapshot[] | undefined;
+  let marketChecks: MarketCheck[] = [];
   if (clausesRequestCoinGecko(task.clauses)) {
+    if (evaluateMarketClauses(task.clauses, []).some(check => !check.policy)) {
+      return holdMarketVerification(id, evaluateMarketClauses(task.clauses, []));
+    }
     let addresses: string[];
     try {
       addresses = coinGeckoAddressesFromClauses(task.clauses);
@@ -136,6 +154,10 @@ async function verifyLockedTask(id: string, background: boolean) {
         { status: 503 }
       );
     }
+    marketChecks = evaluateMarketClauses(task.clauses, marketEvidence);
+    if (marketChecks.some(check => check.result === "HOLD")) {
+      return holdMarketVerification(id, marketChecks, { marketEvidence });
+    }
   }
 
   // --- 4. Judge ------------------------------------------------------------------
@@ -153,8 +175,18 @@ async function verifyLockedTask(id: string, background: boolean) {
     : null;
   const verdict = marketReview ? marketReview.verdict : await primary;
   const published = marketReview
-    ? { ...verdict.published, marketEvidence, agentReview: marketReview.agentReview }
+    ? { ...verdict.published, marketEvidence, marketChecks, agentReview: marketReview.agentReview }
     : verdict.published;
+
+  if (marketReview && verdict.outcome !== "needs_manual_review" && !marketReviewAgrees(marketChecks, verdict.clauses)) {
+    return holdMarketVerification(id, marketChecks, {
+      marketEvidence, agentReview: { ...marketReview.agentReview, agreement: "disagreed" },
+    });
+  }
+  const finalChecks = marketEvidence ? evaluateMarketClauses(task.clauses, marketEvidence) : [];
+  if (finalChecks.some(check => check.result === "HOLD")) {
+    return holdMarketVerification(id, finalChecks, { marketEvidence });
+  }
 
   // --- 4. Held: record it, touch nothing on-chain --------------------------------
   if (verdict.outcome === "needs_manual_review") {

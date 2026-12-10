@@ -108,3 +108,60 @@ model AutomationMonitor {
   attempted      Int
   outcome        String
 }
+
+model CoinGeckoUsage {
+  key   String @id
+  count Int
+}
+
+model MarketAgent {
+  id           String   @id
+  watchlist    String[]
+  settings     Json
+  intervalDays Int      @default(1)
+  paused       Boolean  @default(false)
+  nextRunAt    DateTime @default(now())
+  lastRunAt    DateTime?
+  updatedAt    DateTime @updatedAt
+  runs         MarketRun[]
+
+  @@index([paused, nextRunAt])
+}
+
+model MarketRun {
+  id         String   @id @default(cuid())
+  agentId    String
+  agent      MarketAgent @relation(fields: [agentId], references: [id], onDelete: Restrict)
+  slot       String
+  status     String
+  attempts   Int      @default(0)
+  startedAt  DateTime @default(now())
+  finishedAt DateTime?
+  retryAt    DateTime?
+  errorCode  String?
+  report     Json?
+  snapshots  MarketSnapshot[]
+
+  @@unique([agentId, slot])
+  @@index([status, retryAt])
+  @@index([agentId, startedAt])
+}
+
+model MarketSnapshot {
+  runId      String
+  run        MarketRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+  network    String
+  mint       String
+  observedAt DateTime
+  evidence   Json
+  risk       Int?
+  alerts     String[]
+
+  @@id([runId, network, mint])
+  @@index([network, mint, observedAt])
+}
+
+model MarketCommand {
+  id         String   @id
+  acceptedAt DateTime @default(now())
+}

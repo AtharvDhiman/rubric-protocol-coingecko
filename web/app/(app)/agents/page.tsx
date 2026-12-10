@@ -1,0 +1,67 @@
+import Link from "next/link";
+import { ScoutControls } from "@/components/ScoutControls";
+import { ScoutEvidence, type ScoutEvidenceRow } from "@/components/ScoutEvidence";
+import { readScoutDashboard } from "@/lib/server/scout-dashboard";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Market Scout · Rubric" };
+
+export default async function AgentsPage({ searchParams }: { searchParams: Promise<{ mint?: string; date?: string; status?: string }> }) {
+  const query = await searchParams;
+  const mint = typeof query.mint === "string" ? query.mint.trim().slice(0, 44) : "";
+  const start = typeof query.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(query.date) ? new Date(query.date) : undefined;
+  const status = typeof query.status === "string" ? query.status : "";
+  const data = await readScoutDashboard({ mint: mint || undefined,
+    from: start && Number.isFinite(start.getTime()) ? start : undefined, status }).catch(() => null);
+  const latestRunId = data?.runs.find(run => run.status === "succeeded")?.id;
+  const rows = (data?.snapshots ?? []).map(snapshot => ({
+    runId: snapshot.runId, row: snapshot.evidence as unknown as ScoutEvidenceRow,
+  }));
+  const leaderboard = rows.filter(({ runId, row }) => (mint || runId === latestRunId) && row.match)
+    .map(({ row }) => row).sort((a, b) => b.ranking - a.ranking);
+  return <article className="app-stack">
+    <header className="app-intro">
+      <h1 className="page-title">Market Scout</h1>
+      <p className="page-lede">Discover emerging Solana pools, inspect risk, and track the agent’s scheduled observations.</p>
+      <Link href="/demo">Open the guided demo</Link>{" · "}<Link href="/replay">Replay a price policy</Link>
+    </header>
+    {data ? <section className="app-card">
+      <h2>Public agent status</h2>
+      <p>{data.agent?.paused ? "Paused" : data.agent ? "Scheduled" : "Awaiting first run"} · Daily at 07:00 UTC</p>
+      <p>Last completed {data.agent?.lastRunAt?.toISOString() ?? "Pending"} · Next eligible {data.agent?.nextRunAt?.toISOString() ?? "First scheduled run"}</p>
+      <dl className="scout-metrics">
+        <div><dt>Token observations</dt><dd>{data.analyzed}</dd></div>
+        <div><dt>Completed research runs</dt><dd>{data.complete}</dd></div>
+        <div><dt>Failed runs</dt><dd>{data.failed}</dd></div>
+        <div><dt>Observations with alerts</dt><dd>{data.riskEvents}</dd></div>
+        <div><dt>Public watched mints</dt><dd>{data.agent?.watchlist.length ?? 0}</dd></div>
+        <div><dt>Metered CoinGecko attempts today / month</dt><dd>{data.dayCalls} / {data.monthCalls}</dd></div>
+        {data.states.map(row => <div key={row.state}><dt>{row.state === "SETTLED" ? "Paid verdicts" : row.state === "REFUNDED" ? "Refund verdicts" : "Held verdicts"}</dt><dd>{row._count.id}</dd></div>)}
+      </dl>
+    </section> : <p role="status">Live activity storage is unavailable on this deployment.</p>}
+    <section className="app-card">
+      <h2>Filter evidence and runs</h2>
+      <form className="scout-metrics">
+        <label>Exact token mint <input className="app-input" name="mint" defaultValue={mint} /></label>
+        <label>From UTC date <input className="app-input" type="date" name="date" defaultValue={start && Number.isFinite(start.getTime()) ? start.toISOString().slice(0, 10) : ""} /></label>
+        <label>Run status <select className="app-input" name="status" defaultValue={status}>
+          <option value="">All</option><option value="succeeded">Succeeded</option><option value="running">Running</option><option value="retry">Retry pending</option><option value="failed">Failed</option>
+        </select></label>
+        <button className="btn" type="submit">Apply filters</button>
+      </form>
+    </section>
+    <section className="app-stack" aria-labelledby="leaderboard"><h2 id="leaderboard">{mint ? "Token observation history" : "Emerging pool leaderboard"}</h2>
+      <p>Market data by <a href="https://www.coingecko.com/en/api/">CoinGecko API</a>. Latest completed run, ranked by liquidity, volume and activity.</p>
+      <ScoutEvidence items={leaderboard} />
+    </section>
+    <section className="app-card" aria-labelledby="execution-history"><h2 id="execution-history">Execution history</h2>
+      {data?.runs.length ? <ul>{data.runs.map(run => <li key={run.id}><time>{run.startedAt.toISOString()}</time> · {run.status} · attempt {run.attempts}
+        {run.finishedAt ? ` · ${((run.finishedAt.getTime() - run.startedAt.getTime()) / 1000).toFixed(1)}s` : ""}
+        {run.errorCode ? ` · ${run.errorCode}` : ""}{run.retryAt ? ` · eligible again ${run.retryAt.toISOString()}` : ""}</li>)}</ul> : <p>No matching runs.</p>}
+    </section>
+    <section className="app-card" id="verdicts"><h2>Public verdict log</h2>
+      <ul>{data?.verdicts.map(task => <li key={task.id}><Link href={`/task/${task.id}`}>{task.title}</Link> · {task.state}</li>)}</ul>
+    </section>
+    <ScoutControls />
+  </article>;
+}

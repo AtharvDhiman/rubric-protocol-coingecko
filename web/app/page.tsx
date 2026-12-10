@@ -21,7 +21,7 @@ export default function LandingPage() {
           </nav>
           <div className={styles.navEnd}>
             <span className={styles.network}>Devnet demo</span>
-            <Link href="/research" className={styles.researchLink}>Open research <span aria-hidden="true">↗</span></Link>
+            <Link href="/demo" className={styles.researchLink}>Open guided demo <span aria-hidden="true">↗</span></Link>
           </div>
         </div>
       </header>

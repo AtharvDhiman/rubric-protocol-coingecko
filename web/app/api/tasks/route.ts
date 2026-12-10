@@ -9,6 +9,7 @@
 
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
+import { parseSealedMarketClause } from "@/lib/market-policy";
 import { DEMO_MODE, DEMO_WRITE_MESSAGE, demoTasks } from "@/lib/demo";
 import { TASK_ID_RANDOM_BITS, nextOnchainTaskId } from "@/lib/task-id";
 import { prisma } from "@/lib/db";
@@ -80,6 +81,9 @@ export async function POST(request: Request) {
       const addresses = coinGeckoAddressesFromClauses(clauses as string[]);
       if (addresses.length === 0) {
         return badRequest("A CoinGecko clause needs COINGECKO_TOKEN:<valid Solana mint address>.");
+      }
+      if ((clauses as string[]).some(clause => clausesRequestCoinGecko([clause]) && !parseSealedMarketClause(clause))) {
+        return badRequest("Use a single numeric market policy per clause, such as COINGECKO_TOKEN:<mint> POLICY_V1 volume24hUsd >= 10000 USD.");
       }
     } catch (error) {
       return badRequest(error instanceof Error ? error.message : "Invalid CoinGecko token marker.");

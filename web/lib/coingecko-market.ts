@@ -1,9 +1,11 @@
 import "server-only";
+import { exactMarketDecimal, type MarketObservation } from "@/lib/market-policy";
+import { coinGeckoRequest } from "@/lib/server/coingecko-client";
 
 const TOKEN_MARKER = /\bCOINGECKO_TOKEN:([1-9A-HJ-NP-Za-km-z]{32,44})\b/g;
 const MAX_TOKENS_PER_RULING = 5;
 
-export interface CoinGeckoSolanaSnapshot {
+export interface CoinGeckoSolanaSnapshot extends MarketObservation {
   address: string;
   priceUsd: number;
   marketCapUsd: number | null;
@@ -39,37 +41,45 @@ export function clausesRequestCoinGecko(clauses: string[]): boolean {
 }
 
 export async function fetchCoinGeckoSolanaSnapshot(address: string): Promise<CoinGeckoSolanaSnapshot> {
-  const apiKey = process.env.COINGECKO_API_KEY;
-  if (!apiKey) throw new Error("COINGECKO_API_KEY is not configured.");
-
-  const endpoint = new URL("https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/" + encodeURIComponent(address));
-  const response = await fetch(endpoint, {
-    headers: { "x-cg-pro-api-key": apiKey, accept: "application/json" },
-    cache: "no-store",
-    signal: AbortSignal.timeout(8_000),
-  });
-  if (!response.ok) throw new Error("CoinGecko API request failed with status " + response.status + ".");
-
-  const payload: unknown = await response.json();
+  const path = "/onchain/networks/solana/tokens/" + encodeURIComponent(address);
+  const { data: payload, retrievedAt, endpoint } = await coinGeckoRequest(path, "token");
   const data = payload && typeof payload === "object" && "data" in payload
-    ? (payload as { data?: { attributes?: Record<string, unknown> } }).data
+    ? (payload as { data?: { id?: string; attributes?: Record<string, unknown>; relationships?: { top_pools?: { data?: { id: string }[] } } } }).data
     : undefined;
   const attributes = data?.attributes;
+  if (data?.id !== `solana_${address}` || attributes?.address !== address) {
+    throw new Error("CoinGecko returned an unexpected token identity.");
+  }
   const priceUsd = finiteNumber(attributes?.price_usd);
   if (priceUsd === null) throw new Error("CoinGecko did not return a current USD price for this Solana token.");
 
   const volumeUsd = attributes?.volume_usd;
-  const volume24hUsd = volumeUsd && typeof volumeUsd === "object"
-    ? finiteNumber((volumeUsd as Record<string, unknown>).h24)
+  const rawVolume = volumeUsd && typeof volumeUsd === "object"
+    ? (volumeUsd as Record<string, unknown>).h24
     : null;
+  const poolReference = data?.relationships?.top_pools?.data?.[0]?.id;
+  const poolAddress = typeof poolReference === "string" && /^solana_[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(poolReference)
+    ? poolReference.slice(7) : null;
+  const lastTrade = finiteNumber(attributes?.last_trade_timestamp);
 
   return {
     address,
     priceUsd,
     marketCapUsd: finiteNumber(attributes?.market_cap_usd),
     fdvUsd: finiteNumber(attributes?.fdv_usd),
-    volume24hUsd,
-    fetchedAt: new Date().toISOString(),
+    volume24hUsd: finiteNumber(rawVolume),
+    decimals: {
+      volume24hUsd: exactMarketDecimal(rawVolume),
+      priceUsd: exactMarketDecimal(attributes?.price_usd),
+      marketCapUsd: exactMarketDecimal(attributes?.market_cap_usd),
+      fdvUsd: exactMarketDecimal(attributes?.fdv_usd),
+      liquidityUsd: exactMarketDecimal(attributes?.total_reserve_in_usd),
+    },
+    poolAddress,
+    lastTradeAt: lastTrade !== null && Number.isSafeInteger(lastTrade) && lastTrade >= 0 && lastTrade < 10_000_000_000
+      ? new Date(lastTrade * 1000).toISOString() : null,
+    endpoint,
+    fetchedAt: retrievedAt,
     sourceUrl: "https://www.geckoterminal.com/solana/tokens/" + encodeURIComponent(address),
   };
 }

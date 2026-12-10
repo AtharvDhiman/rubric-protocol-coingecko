@@ -68,16 +68,19 @@ export default function CreatePage() {
 }
 
 function CreateDraft() {
-  const requestedMint = useSearchParams().get("marketMint");
+  const search = useSearchParams();
+  const requestedMint = search.get("marketMint");
+  const requestedVolume = search.get("minVolume") ?? "";
+  const minimumVolume = /^(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,8})?$/.test(requestedVolume) ? requestedVolume : "10000";
   let mint = "";
   if (requestedMint && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(requestedMint)) {
     try { mint = new PublicKey(requestedMint).toBase58(); }
     catch { /* Keep the standard draft when the mint is invalid. */ }
   }
-  return <CreateForm key={mint} marketMint={mint} />;
+  return <CreateForm key={`${mint}:${minimumVolume}`} marketMint={mint} minimumVolume={minimumVolume} />;
 }
 
-function CreateForm({ marketMint }: { marketMint: string }) {
+function CreateForm({ marketMint, minimumVolume }: { marketMint: string; minimumVolume: string }) {
   const router = useRouter();
   const { publicKey, connected } = useWallet();
   const { program, usdcMint, error: idlError } = useRubricProgram();
@@ -85,7 +88,7 @@ function CreateForm({ marketMint }: { marketMint: string }) {
 
   const [title, setTitle] = useState(marketMint ? "Research a Solana token" : "");
   const [clauses, setClauses] = useState<string[]>([
-    marketMint ? `COINGECKO_TOKEN:${marketMint} Include the CoinGecko source, UTC observation time, USD price and 24-hour volume. State any unavailable fields.` : "",
+    marketMint ? `COINGECKO_TOKEN:${marketMint} POLICY_V1 volume24hUsd >= ${minimumVolume} USD` : "",
   ]);
   const [windowSeconds, setWindowSeconds] = useState<number>(
     WORK_WINDOWS[1].seconds
@@ -307,7 +310,7 @@ function CreateForm({ marketMint }: { marketMint: string }) {
               What counts as done.
             </p>
             <p style={{ fontSize: 13, color: "var(--text-muted)", margin: "0 0 16px" }}>
-              Optional CoinGecko market check: include <code>COINGECKO_TOKEN:&lt;mint-address&gt;</code> in a clause. Rubric will fetch a live Solana token snapshot at verification and use it only for that tagged clause. The marker is validated before you seal.
+              Optional CoinGecko market policy. Use <code>COINGECKO_TOKEN:&lt;mint&gt; POLICY_V1 volume24hUsd &gt;= 10000 USD</code> and edit the threshold before sealing. An exact numeric comparison controls the market condition.
             </p>
 
             {clauses.map((clause, i) => (

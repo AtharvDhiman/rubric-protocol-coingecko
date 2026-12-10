@@ -2114,6 +2114,23 @@ select,
   overflow: hidden;
 }
 
+.scout-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 16px;
+  align-items: end;
+}
+
+.scout-metrics dt {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.scout-metrics dd {
+  margin: 4px 0 0;
+  font-weight: 650;
+}
+
 .market-verdict-evidence {
   margin-top: 28px;
   padding: 16px;

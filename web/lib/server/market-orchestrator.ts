@@ -1,0 +1,154 @@
+import "server-only";
+import type { MarketAgent, Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import { WATCHLIST_LIMIT, defaultScoutSettings, matchesScout, rankPool, retryAt, riskAssessment, scoutSettingsSchema, type PoolObservation } from "@/lib/market-scout";
+import { acquireAutomationLease, releaseAutomationLease } from "./automation-lease";
+import { CoinGeckoError } from "./coingecko-client";
+import { discoverMarketPools, enrichPool, observeWatchedMint } from "./market-pools";
+
+export const PUBLIC_SCOUT = "public-scout";
+export const SCOUT_LEASE = "market-scout:cron";
+const MAX_ATTEMPTS = 3;
+const STALE_RUN_MS = 6 * 60_000;
+const OWNERS_PER_TICK = 3;
+
+export async function ensurePublicScout() {
+  return prisma.marketAgent.upsert({
+    where: { id: PUBLIC_SCOUT },
+    update: {},
+    create: {
+      id: PUBLIC_SCOUT,
+      watchlist: ["8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump"],
+      settings: defaultScoutSettings,
+    },
+  });
+}
+
+function uniquePools(pools: PoolObservation[]) {
+  const top = new Map<string, PoolObservation>();
+  for (const pool of pools.sort((a, b) => rankPool(b) - rankPool(a) || a.pool.localeCompare(b.pool))) {
+    if (!top.has(pool.mint)) top.set(pool.mint, pool);
+  }
+  return [...top.values()];
+}
+
+function previousPool(prior: unknown) {
+  return prior && typeof prior === "object" && "pool" in prior
+    ? (prior as { pool: PoolObservation }).pool : null;
+}
+
+async function collect(agent: MarketAgent) {
+  const settings = scoutSettingsSchema.parse(agent.settings);
+  const [newPools, trendingPools, ...watchResults] = await Promise.allSettled([
+    discoverMarketPools("new"),
+    discoverMarketPools("trending"),
+    ...agent.watchlist.slice(0, WATCHLIST_LIMIT).map(observeWatchedMint),
+  ]);
+  if (newPools.status === "rejected" && trendingPools.status === "rejected") throw newPools.reason;
+  const fromSources = [...(newPools.status === "fulfilled" ? newPools.value : []),
+    ...(trendingPools.status === "fulfilled" ? trendingPools.value : [])];
+  // Discovery candidates have a bounded enrichment budget. Watched tokens use
+  // their own pool observations and take precedence in the persisted report.
+  const watched = watchResults.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
+  const watchSet = new Set(watched.map(pool => pool.mint));
+  const candidates = uniquePools(fromSources).filter(pool => !watchSet.has(pool.mint));
+  const basic = { ...settings, maxTopHolderShare: null, requireRevokedAuthorities: false };
+  const screened = candidates.filter(pool => matchesScout(pool, basic)).slice(0, 16);
+  const enriched = await Promise.all(screened.slice(0, 4).map(enrichPool));
+  const poolSource = [...watched, ...enriched, ...screened.slice(4)];
+  const results = [];
+  for (const pool of poolSource) {
+    const risk = riskAssessment(pool, settings);
+    const prior = await prisma.marketSnapshot.findFirst({
+      where: { network: pool.network, mint: pool.mint, run: { agentId: agent.id } },
+      orderBy: { observedAt: "desc" }, select: { evidence: true, risk: true },
+    });
+    const previous = previousPool(prior?.evidence);
+    const alerts: string[] = [];
+    const match = matchesScout(pool, settings);
+    if (match && !previous) alerts.push("New matching token");
+    if (pool.liquidity !== null && pool.liquidity < 25_000) alerts.push("Thin reported pool liquidity");
+    if (pool.change24h !== null && Math.abs(pool.change24h) >= settings.priceMovePct) alerts.push("Significant 24h price movement");
+    if (previous?.pool === pool.pool && previous.liquidity && pool.liquidity !== null &&
+      100 * (1 - pool.liquidity / previous.liquidity) >= settings.liquidityDropPct) alerts.push("Reserve fell since prior run");
+    if (previous?.pool === pool.pool && previous.volume && pool.volume !== null && pool.volume >= previous.volume * 2) alerts.push("24h volume doubled since prior run");
+    if (prior?.risk != null && risk.score != null && Math.abs(prior.risk - risk.score) >= 15) alerts.push("Risk score changed by at least 15 points");
+    results.push({ pool, risk, alerts, ranking: rankPool(pool), match });
+  }
+  const sourceFailures = [newPools, trendingPools, ...watchResults].filter(result => result.status === "rejected").length;
+  return { results, sourceFailures, discovered: candidates.length, checked: results.length, watched: watched.length };
+}
+
+export async function runMarketScout(agentId: string, manual = false) {
+  const lease = `market-scout:${agentId}`;
+  const token = await acquireAutomationLease(lease);
+  if (!token) return { status: "busy" } as const;
+  try {
+    const now = new Date();
+    const agent = await prisma.marketAgent.findUnique({ where: { id: agentId } });
+    if (!agent || agent.paused) return { status: "paused" } as const;
+    if (!manual && agent.nextRunAt > now) return { status: "waiting" } as const;
+    const unfinished = await prisma.marketRun.findFirst({
+      where: { agentId, OR: [{ status: "running", startedAt: { lte: new Date(now.getTime() - STALE_RUN_MS) } }, { status: "retry", retryAt: { lte: now } }] },
+      orderBy: { startedAt: "asc" },
+    });
+    const slot = unfinished?.slot ?? `${manual ? "manual" : "daily"}:${(manual ? now : agent.nextRunAt).toISOString().slice(0, 10)}`;
+    const work = unfinished ?? await prisma.marketRun.upsert({
+      where: { agentId_slot: { agentId, slot } }, update: {},
+      create: { agentId, slot, status: "queued" },
+    });
+    if (!unfinished && work.status !== "queued") return { status: work.status, id: work.id };
+    const attempts = work.attempts + 1;
+    await prisma.marketRun.update({ where: { id: work.id }, data: { status: "running", attempts, startedAt: now, finishedAt: null } });
+    const advance = new Date(Math.max(now.getTime(), agent.nextRunAt.getTime()) + agent.intervalDays * 86_400_000);
+    // Scheduled jobs align to the Vercel window rather than drifting with each invocation.
+    advance.setUTCHours(6, 0, 0, 0);
+    try {
+      const report = await collect(agent);
+      const finishedAt = new Date();
+      await prisma.$transaction([
+        prisma.marketSnapshot.createMany({ data: report.results.map(observation => ({
+          runId: work.id, network: observation.pool.network, mint: observation.pool.mint,
+          observedAt: new Date(observation.pool.observedAt), evidence: observation as Prisma.InputJsonObject,
+          risk: observation.risk.score, alerts: observation.alerts,
+        })), skipDuplicates: true }),
+        prisma.marketRun.update({ where: { id: work.id }, data: {
+          status: "succeeded", finishedAt, retryAt: null, errorCode: null,
+          report: { checked: report.checked, discovered: report.discovered, watched: report.watched, sourceFailures: report.sourceFailures },
+        } }),
+        prisma.marketAgent.update({ where: { id: agentId }, data: { lastRunAt: finishedAt, ...(manual && !unfinished ? {} : { nextRunAt: advance }) } }),
+      ]);
+      return { status: "succeeded", id: work.id, checked: report.checked };
+    } catch (error) {
+      const retry = attempts < MAX_ATTEMPTS;
+      const due = retry ? retryAt(attempts, Date.now(), Math.random(), error instanceof CoinGeckoError ? error.retryAfterMs : 0) : advance;
+      await prisma.$transaction([
+        prisma.marketRun.update({ where: { id: work.id }, data: {
+          status: retry ? "retry" : "failed", finishedAt: new Date(), retryAt: retry ? due : null,
+          errorCode: error instanceof CoinGeckoError ? `COINGECKO_${error.status}` : "MARKET_DATA_UNAVAILABLE",
+        } }),
+        prisma.marketAgent.update({ where: { id: agentId }, data: { nextRunAt: due } }),
+      ]);
+      return { status: retry ? "retry" : "failed", id: work.id };
+    }
+  } finally {
+    await releaseAutomationLease(lease, token);
+  }
+}
+
+export async function runMarketSchedule() {
+  const token = await acquireAutomationLease(SCOUT_LEASE);
+  if (!token) return { status: "busy", runs: [] };
+  try {
+    await ensurePublicScout();
+    await prisma.marketCommand.deleteMany({ where: { acceptedAt: { lt: new Date(Date.now() - 7 * 86_400_000) } } });
+    const due = await prisma.marketAgent.findMany({
+      where: { paused: false, nextRunAt: { lte: new Date() } },
+      orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],
+      take: OWNERS_PER_TICK, select: { id: true },
+    });
+    return { status: "complete", runs: await Promise.all(due.map(agent => runMarketScout(agent.id))) };
+  } finally {
+    await releaseAutomationLease(SCOUT_LEASE, token);
+  }
+}

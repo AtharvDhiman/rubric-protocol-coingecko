@@ -24,6 +24,7 @@ import { InspectionTable } from "@/components/InspectionTable";
 import { AgentReviews } from "@/components/AgentReviews";
 import { MarketVerdictEvidence } from "@/components/MarketVerdictEvidence";
 import type { AgentReview } from "@/lib/agent-verification";
+import type { MarketCheck } from "@/lib/market-policy";
 import type { CoinGeckoSolanaSnapshot } from "@/lib/coingecko-market";
 import { SolveBlock } from "@/components/SolveBlock";
 import { explorerTxUrl } from "@/lib/env";
@@ -147,6 +148,7 @@ export default async function TaskPage({
     clauses: Array<{ index: number; passed: boolean; reason: string }>;
     marketEvidence?: CoinGeckoSolanaSnapshot[];
     agentReview?: AgentReview;
+    marketChecks?: MarketCheck[];
   };
 
   const pda = taskPdaSafe(task.creatorAddress, task.onchainTaskId);
@@ -529,6 +531,18 @@ export default async function TaskPage({
               ) : null}
 
               {verdict.agentReview && <AgentReviews review={verdict.agentReview} />}
+
+              {verdict.marketChecks?.length ? <section className="market-verdict-evidence">
+                <h2>Deterministic policy evidence</h2>
+                {verdict.marketChecks.map(check => <details key={check.evidenceHash} className="market-verdict-snapshot">
+                  <summary>Clause {check.index + 1} · {check.result} · {check.freshness}</summary>
+                  <p>{check.reason}</p><p>Policy {check.policy?.id ?? "Unavailable"} · version {check.policy?.version ?? "Unavailable"}</p>
+                  <p>Evidence hash <code>{check.evidenceHash}</code></p>
+                  {check.sourceUrl && <p><a href={check.sourceUrl}>CoinGecko source</a> · {check.retrievedAt}</p>}
+                </details>)}
+              </section> : null}
+              {!DEMO_MODE && !isSampleTask(id) && <p><a href={`/api/tasks/${id}/evidence`}>Verify evidence hash</a>{" · "}
+                <a href={`/api/tasks/${id}/evidence?download=1`}>Download evidence JSON</a></p>}
 
               {/* ---- The receipt ---- */}
               {decided && (

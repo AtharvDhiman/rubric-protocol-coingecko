@@ -4,7 +4,7 @@ import { PublicKey } from "@solana/web3.js";
 import type { Prisma, Task } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { hashRubricHex, hashSubmissionHex, hashVerdict, hashVerdictHex } from "@/lib/hash";
-import { operationalHold } from "@/lib/holds";
+import { isOperationalHold, operationalHold } from "@/lib/holds";
 import { hideSampleOnMainnet, isSampleRow } from "@/lib/sample-data";
 import { classifyStuck } from "@/lib/stuck-tasks";
 import { fetchTask, sendVerdict, type OnChainTask } from "@/lib/server/program";
@@ -73,7 +73,9 @@ export async function prepareRuling(
   }
   const previousAgentReview = task.verdictJson && typeof task.verdictJson === "object" &&
     !Array.isArray(task.verdictJson) && task.verdictJson.agentReview;
-  if (!onlyState && task.state === "HELD" && previousAgentReview) {
+  const previousMarketChecks = task.verdictJson && typeof task.verdictJson === "object" &&
+    !Array.isArray(task.verdictJson) && task.verdictJson.marketChecks;
+  if (!onlyState && task.state === "HELD" && (previousAgentReview || previousMarketChecks) && !isOperationalHold(task.heldReason)) {
     return fail(409, { error: "This agent review is awaiting a human ruling.", code: "HUMAN_REVIEW_REQUIRED" });
   }
   if (options.background) {

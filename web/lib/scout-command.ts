@@ -1,0 +1,22 @@
+import { z } from "zod";
+import { hashVerdictHex } from "./hash";
+import { scoutConfigSchema, SOL_MINT_PATTERN } from "./market-scout";
+
+export const commandSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("read") }).strict(),
+  z.object({ action: z.literal("configure"), config: scoutConfigSchema }).strict(),
+  z.object({ action: z.literal("run") }).strict(),
+  z.object({ action: z.literal("run_public") }).strict(),
+]);
+export type ScoutCommand = z.infer<typeof commandSchema>;
+export const signedCommandSchema = z.object({
+  wallet: z.string().regex(SOL_MINT_PATTERN),
+  nonce: z.string().uuid(),
+  issuedAt: z.string().datetime(),
+  command: commandSchema,
+  signature: z.string().min(80).max(90),
+}).strict();
+
+export function scoutCommandMessage(wallet: string, nonce: string, issuedAt: string, origin: string, command: ScoutCommand) {
+  return new TextEncoder().encode(`Rubric Market Scout read-only request\nWallet: ${wallet}\nOrigin: ${origin}\nAction: ${command.action}\nNonce: ${nonce}\nIssued at: ${issuedAt}\nRequest SHA-256: ${hashVerdictHex(command)}`);
+}

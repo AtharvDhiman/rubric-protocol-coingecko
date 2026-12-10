@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { PublicKey } from "@solana/web3.js";
 import { readMintAuthorities } from "@/lib/server/research-mint";
 import { readTokenEvidence } from "@/lib/server/research-evidence";
+import { CoinGeckoError, coinGeckoRequest } from "@/lib/server/coingecko-client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const SOLANA_MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const CG_BASE = "https://pro-api.coingecko.com/api/v3";
 
 type CoinGeckoResponse = {
   data?: {
@@ -46,16 +46,8 @@ export async function GET(request: Request) {
 
   try {
     const mintAccount = readMintAuthorities(mint);
-    const response = await fetch(`${CG_BASE}/onchain/networks/solana/tokens/${encodeURIComponent(mint)}?include=top_pools`, {
-      headers: { "x-cg-pro-api-key": key, accept: "application/json" },
-      cache: "no-store",
-      signal: AbortSignal.timeout(12_000),
-    });
-    const payload = (await response.json()) as CoinGeckoResponse;
-    if (!response.ok) {
-      const message = response.status === 404 ? "Coingecko has no indexed Solana token for this mint." : `Coingecko request failed (${response.status}).`;
-      return NextResponse.json({ error: message }, { status: response.status === 404 ? 404 : 502 });
-    }
+    const observation = await coinGeckoRequest(`/onchain/networks/solana/tokens/${mint}?include=top_pools`, "token", 60_000);
+    const payload = observation.data as CoinGeckoResponse;
 
     const attributes = payload.data?.attributes;
     if (!attributes) return NextResponse.json({ error: "Coingecko returned no token attributes." }, { status: 502 });
@@ -87,8 +79,8 @@ export async function GET(request: Request) {
       riskFlags.push("24-hour volume is over 10× reported liquidity; unusually high turnover warrants extra verification.");
     }
 
-    const fetchedAt = new Date().toISOString();
-    const [authorities, evidence] = await Promise.all([mintAccount, readTokenEvidence(mint, key)]);
+    const fetchedAt = observation.retrievedAt;
+    const [authorities, evidence] = await Promise.all([mintAccount, readTokenEvidence(mint)]);
     return NextResponse.json({
       authorities,
       evidence,
@@ -116,7 +108,10 @@ export async function GET(request: Request) {
       attribution: "Market and onchain data provided by CoinGecko API.",
       fetchedAt,
     }, { headers: { "cache-control": "no-store" } });
-  } catch {
+  } catch (error) {
+    if (error instanceof CoinGeckoError && [404, 429].includes(error.status)) {
+      return NextResponse.json({ error: error.status === 404 ? "CoinGecko has no indexed Solana token for this mint." : "Market data is rate limited. Try again later." }, { status: error.status });
+    }
     return NextResponse.json({ error: "Could not reach Coingecko. Check the mint address or try again shortly." }, { status: 502 });
   }
 }

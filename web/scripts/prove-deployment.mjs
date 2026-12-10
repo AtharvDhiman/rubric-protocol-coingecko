@@ -54,7 +54,7 @@ if (MARKET_MINT && (!Number.isSafeInteger(MARKET_VOLUME_FLOOR_USD) || MARKET_VOL
   throw new Error("MARKET_VOLUME_FLOOR_USD must be a positive whole dollar amount.");
 }
 const marketClause = MARKET_MINT
-  ? `COINGECKO_TOKEN:${MARKET_MINT} Pass only if the live CoinGecko 24-hour volume at verification is at least ${MARKET_VOLUME_FLOOR_USD} USD.`
+  ? `COINGECKO_TOKEN:${MARKET_MINT} POLICY_V1 volume24hUsd >= ${MARKET_VOLUME_FLOOR_USD} USD`
   : null;
 
 if (!KEYPAIR_JSON) {
@@ -323,6 +323,10 @@ if (finalState === "SETTLED" || finalState === "REFUNDED") {
       throw new Error("The ruling is missing the CoinGecko volume snapshot.");
     }
     const shouldSettle = snapshot.volume24hUsd >= MARKET_VOLUME_FLOOR_USD;
+    const check = published.marketChecks?.find(item => item.mint === MARKET_MINT);
+    if (check?.policy?.version !== 1 || !check.evidenceHash || check.result !== (shouldSettle ? "APPROVED" : "REJECTED")) {
+      throw new Error("The published deterministic evidence does not match the sealed versioned policy.");
+    }
     if ((finalState === "SETTLED") !== shouldSettle || published.approved !== shouldSettle) {
       throw new Error("The decision does not match the sealed volume floor.");
     }

@@ -180,7 +180,7 @@ interface RawTaskAccount {
   bountyAmount: { toString(): string };
   deadline: { toString(): string };
   state: Record<string, unknown>;
-  verdict: { approved: boolean; confidence: number } | null;
+  verdict: { approved: boolean; confidence: number; reasoningHash: number[] } | null;
 }
 
 /** Anchor's `program.account` namespace is keyed by account name at runtime. */
@@ -254,6 +254,7 @@ export interface OnChainTask {
   state: OnChainTaskState;
   approved: boolean | null;
   confidence: number | null;
+  reasoningHashHex: string | null;
 }
 
 function bytesToHex(bytes: number[] | Uint8Array): string {
@@ -304,6 +305,7 @@ export async function fetchTask(
     state: readState(account.state),
     approved: account.verdict ? account.verdict.approved : null,
     confidence: account.verdict ? account.verdict.confidence : null,
+    reasoningHashHex: account.verdict ? bytesToHex(account.verdict.reasoningHash) : null,
   };
 }
 
@@ -418,7 +420,7 @@ export async function sendVerdict(params: {
         config.feeDestination,
       ])
     )
-    .rpc();
+    .rpc({ commitment: "finalized", preflightCommitment: "confirmed", skipPreflight: false });
 }
 
 /**

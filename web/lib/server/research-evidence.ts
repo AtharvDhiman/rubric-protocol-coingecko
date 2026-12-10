@@ -1,19 +1,15 @@
 import "server-only";
 import type { HolderShare, PriceDay, TokenEvidence } from "@/lib/research-evidence";
+import { coinGeckoRequest } from "./coingecko-client";
 
-const baseUrl = "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens";
+const baseUrl = "/onchain/networks/solana/tokens";
 const daySeconds = 86_400;
 const addressPattern = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
-async function attributes(url: string, key: string): Promise<Record<string, unknown> | null> {
+export async function researchAttributes(url: string, kind: "ohlcv" | "holders"): Promise<Record<string, unknown> | null> {
   try {
-    const response = await fetch(url, {
-      headers: { "x-cg-pro-api-key": key, accept: "application/json" },
-      signal: AbortSignal.timeout(6_000),
-      cache: "no-store",
-    });
-    if (!response.ok) return null;
-    const payload = await response.json();
+    const response = await coinGeckoRequest(url, kind, kind === "ohlcv" ? 900_000 : 300_000);
+    const payload = response.data as { data?: { attributes?: Record<string, unknown> } };
     const result = payload?.data?.attributes;
     return result && typeof result === "object" && !Array.isArray(result) ? result : null;
   } catch {
@@ -68,13 +64,13 @@ function parseHolders(items: unknown): HolderShare[] {
   return entries;
 }
 
-export async function readTokenEvidence(mint: string, key: string): Promise<TokenEvidence> {
+export async function readTokenEvidence(mint: string): Promise<TokenEvidence> {
   const endpoint = `${baseUrl}/${encodeURIComponent(mint)}`;
   const tokenPage = `https://www.geckoterminal.com/solana/tokens/${encodeURIComponent(mint)}`;
   const today = Math.floor(Date.now() / 1000 / daySeconds) * daySeconds;
   const [history, holdings] = await Promise.all([
-    attributes(`${endpoint}/ohlcv/day?limit=30&currency=usd&before_timestamp=${today - 1}`, key),
-    attributes(`${endpoint}/top_holders?holders=10`, key),
+    researchAttributes(`${endpoint}/ohlcv/day?limit=30&currency=usd&before_timestamp=${today - 1}`, "ohlcv"),
+    researchAttributes(`${endpoint}/top_holders?holders=10`, "holders"),
   ]);
   const days = parseHistory(history?.ohlcv_list, today);
   const entries = parseHolders(holdings?.holders);

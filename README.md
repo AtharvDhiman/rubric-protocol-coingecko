@@ -156,6 +156,8 @@ infinite, and there is no alarm.
 
 ## Long Tail hackathon feature: CoinGecko-backed market rulings
 
+Open the [guided demo](https://rubric-protocol-coingecko.vercel.app/demo), [Market Scout](https://rubric-protocol-coingecko.vercel.app/agents) or [historical policy replay](https://rubric-protocol-coingecko.vercel.app/replay). The scout discovers new and trending Solana pools, monitors signed watchlists and persists explainable risk observations. The escrow verifier checks market thresholds with exact decimal arithmetic before it can sign a settlement. See the [submission brief](docs/HACKATHON_SUBMISSION.md), [architecture](docs/ARCHITECTURE.md), [CoinGecko integration](docs/COINGECKO_INTEGRATION.md), [judge walkthrough](docs/JUDGE_WALKTHROUGH.md) and [verification report](docs/TEST_REPORT.md).
+
 This repository is the hackathon-specific extension of Rubric. The original Solana escrow and general-purpose judge remain intact; the distinct feature for the Long Tail AI Agents track is a market-data agent that supplies live CoinGecko evidence to tagged rubric clauses before the judge can settle.
 
 ### How to request a market-backed ruling

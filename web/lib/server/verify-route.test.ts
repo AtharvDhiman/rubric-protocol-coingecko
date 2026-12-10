@@ -229,6 +229,11 @@ describe("when the judge rules", () => {
 
 describe("CoinGecko-backed clauses", () => {
   const mint = "So11111111111111111111111111111111111111112";
+  const marketResponse = (volume = "20500.03", tradedAt = Date.now() - 10_000) => Response.json({
+    data: { id: `solana_${mint}`, attributes: { address: mint, price_usd: "1.234567891",
+      volume_usd: { h24: volume }, market_cap_usd: "", last_trade_timestamp: String(Math.floor(tradedAt / 1000)) },
+    relationships: { top_pools: { data: [{ id: `solana_${mint}` }] } } },
+  });
 
   beforeEach(() => {
     const clauses = [`COINGECKO_TOKEN:${mint} 24-hour volume is at least 20000 USD.`, CLAUSES[1]];
@@ -245,15 +250,13 @@ describe("CoinGecko-backed clauses", () => {
   });
 
   it("publishes the exact snapshot given to the judge and commits it with the verdict", async () => {
-    const fetchMarket = vi.fn().mockResolvedValue(Response.json({
-      data: { attributes: { price_usd: "1.234567891", volume_usd: { h24: "20500.03" }, market_cap_usd: "" } },
-    }));
+    const fetchMarket = vi.fn().mockResolvedValue(marketResponse());
     vi.stubGlobal("fetch", fetchMarket);
 
     const response = await call();
     expect(response.status).toBe(200);
     const { verdict } = await response.json();
-    expect(verdict.marketEvidence).toEqual([{
+    expect(verdict.marketEvidence).toEqual([expect.objectContaining({
       address: mint,
       priceUsd: 1.234567891,
       marketCapUsd: null,
@@ -261,7 +264,8 @@ describe("CoinGecko-backed clauses", () => {
       volume24hUsd: 20500.03,
       fetchedAt: expect.any(String),
       sourceUrl: `https://www.geckoterminal.com/solana/tokens/${mint}`,
-    }]);
+    })]);
+    expect(verdict.marketChecks).toEqual([expect.objectContaining({ result: "APPROVED", observed: "20500.03", evidenceHash: expect.any(String) })]);
     expect(mocks.runVerdict.mock.calls[0][2].marketContext).toContain("24-hour volume (USD): $20500.03");
     expect(mocks.runVerdict).toHaveBeenCalledTimes(2);
     expect(mocks.runVerdict.mock.calls[1][2]).toEqual({
@@ -278,9 +282,7 @@ describe("CoinGecko-backed clauses", () => {
   });
 
   it("keeps escrow locked when both agents reject on different clauses", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({
-      data: { attributes: { price_usd: "1.23", volume_usd: { h24: "20500.03" } } },
-    })));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(marketResponse()));
     for (const failedIndex of [0, 1]) {
       const clauses = published().clauses.map((clause) => ({ ...clause, passed: clause.index !== failedIndex }));
       const rejection = { outcome: "rejected", approved: false, clauses };
@@ -299,9 +301,7 @@ describe("CoinGecko-backed clauses", () => {
   });
 
   it("keeps an auditor outage retryable when the primary agent reached a verdict", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({
-      data: { attributes: { price_usd: "1.23", volume_usd: { h24: "20500.03" } } },
-    })));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(marketResponse()));
     const outage = { outcome: "needs_manual_review", approved: false, clauses: [], confidence: 0 };
     mocks.runVerdict.mockResolvedValueOnce(approvedVerdict()).mockResolvedValueOnce({
       ...approvedVerdict(), ...outage, published: published(outage), holdKind: "operational",
@@ -315,8 +315,24 @@ describe("CoinGecko-backed clauses", () => {
     expect(data).not.toHaveProperty("verdictJson");
   });
 
-  it("keeps an outage retryable without running the judge or overwriting a decided row", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
+  it("blocks settlement when both agents disagree with the same deterministic comparison", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(marketResponse("100")));
+    expect(await (await call()).json()).toMatchObject({ outcome: "needs_manual_review",
+      verdict: { marketChecks: [expect.objectContaining({ result: "REJECTED" })] } });
+    expect(mocks.runVerdict).toHaveBeenCalledTimes(2);
+    expect(mocks.sendVerdict).not.toHaveBeenCalled();
+  });
+
+  it("holds stale provider trades before asking either agent", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(marketResponse("20500.03", Date.now() - 120_000_000)));
+    expect(await (await call()).json()).toMatchObject({ outcome: "needs_manual_review",
+      verdict: { marketChecks: [expect.objectContaining({ result: "HOLD", freshness: "stale" })] } });
+    expect(mocks.runVerdict).not.toHaveBeenCalled();
+    expect(mocks.sendVerdict).not.toHaveBeenCalled();
+  });
+
+  it.each([429, 503])("keeps provider error %s retryable without running the judge", async (status) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status })));
 
     const response = await call();
     expect(response.status).toBe(503);

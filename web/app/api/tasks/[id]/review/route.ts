@@ -39,6 +39,8 @@ import {
   validateDecision,
 } from "@/lib/review";
 import { verifyReviewProof } from "@/lib/server/review-auth";
+import { clausesRequestCoinGecko, coinGeckoAddressesFromClauses, fetchCoinGeckoSolanaSnapshot } from "@/lib/coingecko-market";
+import { evaluateMarketClauses, marketReviewAgrees } from "@/lib/market-policy";
 import { acquireAutomationLease, releaseAutomationLease } from "@/lib/server/automation-lease";
 import {
   prepareRuling,
@@ -166,9 +168,22 @@ async function reviewLockedTask(
     clauseCount: task.clauses.length,
   });
   const previous = task.verdictJson;
-  const published = previous && typeof previous === "object" && !Array.isArray(previous) && previous.agentReview
+  const priorVerdict = previous && typeof previous === "object" && !Array.isArray(previous) && previous.agentReview
     ? { ...humanVerdict, agentReview: previous.agentReview, marketEvidence: previous.marketEvidence }
     : humanVerdict;
+  let published: object = priorVerdict;
+  if (clausesRequestCoinGecko(task.clauses)) {
+    try {
+      const marketEvidence = await Promise.all(coinGeckoAddressesFromClauses(task.clauses).map(fetchCoinGeckoSolanaSnapshot));
+      const marketChecks = evaluateMarketClauses(task.clauses, marketEvidence);
+      if (!marketReviewAgrees(marketChecks, ruling.clauses)) {
+        return json({ error: "The signed ruling requires fresh evidence and must match every sealed market comparison.", code: "MARKET_POLICY_HOLD" }, 409);
+      }
+      published = { ...priorVerdict, marketEvidence, marketChecks };
+    } catch {
+      return json({ error: "CoinGecko evidence is unavailable.", code: "MARKET_POLICY_HOLD" }, 503);
+    }
+  }
 
   const settled = await settleVerdict({
     task,
