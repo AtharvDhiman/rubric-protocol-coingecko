@@ -174,11 +174,9 @@ Open the decided task and find **Market evidence used in this ruling**. The rece
 
 If CoinGecko cannot return the requested snapshot, the attempt stops before calling the judge. The task is held for retry and escrow stays in place. Generic Rubric tasks continue through the existing flow without any CoinGecko call.
 
-### Live research and task draft
+### Live token research
 
 ![Live WOJAK and SOL comparison, with daily prices and holder concentration](docs/screenshots/long-tail-research.jpg)
-
-![Market-backed task draft with a sealed rule preview](docs/screenshots/long-tail-draft.jpg)
 
 ### Verified Long Tail settlement
 
@@ -188,6 +186,12 @@ On 10 Dec 2026, two team-run Devnet tasks checked the same long-tail WOJAK mint 
 | --- | --- | --- | --- |
 | $10,000 | Approved | Worker received 0.98 from a 1.00 bounty | [Task receipt](https://rubric-protocol-coingecko.vercel.app/task/cmxh4qfg7000008ie0jct1bdj) · [Devnet transaction](https://explorer.solana.com/tx/3foK8cZfZjneri7WBHdXceQyhULp7Vb6ejScen1DPvgaFZVhdhdZvR73u3eySrUuxbSXvUASr1s6J8k2Yoi1qbcs?cluster=devnet) |
 | $20,000 | Rejected | Poster received the full 1.00 refund | [Task receipt](https://rubric-protocol-coingecko.vercel.app/task/cmxh4r2c7000108ieb4qv8n1c) · [Devnet transaction](https://explorer.solana.com/tx/roZjGWVbwGWAc3veBvuyeXqtZa7AetT8jU7G6bpHmCCe9TS8kAcp6Sju4KBHT3rGVZ2iuz4GvThNdR4BufcC96Q?cluster=devnet) |
+
+![CoinGecko evidence and the approved escrow receipt](docs/screenshots/long-tail-settlement.jpg)
+
+![CoinGecko evidence and the full refund receipt](docs/screenshots/long-tail-refund.jpg)
+
+![Approved settlement finalized in Solana Explorer on Devnet](docs/screenshots/long-tail-explorer.jpg)
 
 To reproduce a case from `web/`, set `APP_URL` to the hackathon deployment, `MARKET_MINT` to `8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump`, and `MARKET_VOLUME_FLOOR_USD` to a whole dollar threshold. Set `SIGNER_KEYPAIR_PATH` and `WORKER_KEYPAIR_PATH` to your own separate funded Devnet wallets. Run `npx tsx scripts/prove-deployment.mjs`. The script seals one 1 USDC test bounty and checks the live verdict, worker balance, and on-chain reasoning hash.
 
