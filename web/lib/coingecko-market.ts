@@ -1,6 +1,7 @@
 import "server-only";
 import { exactMarketDecimal, type MarketObservation } from "@/lib/market-policy";
 import { coinGeckoRequest } from "@/lib/server/coingecko-client";
+import { z } from "zod";
 
 const TOKEN_MARKER = /\bCOINGECKO_TOKEN:([1-9A-HJ-NP-Za-km-z]{32,44})\b/g;
 const MAX_TOKENS_PER_RULING = 5;
@@ -40,6 +41,28 @@ export function clausesRequestCoinGecko(clauses: string[]): boolean {
   return clauses.some((clause) => clause.includes("COINGECKO_TOKEN:"));
 }
 
+const tradeSchema = z.object({
+  id: z.string().startsWith("solana_").max(200),
+  type: z.literal("trade"),
+  attributes: z.object({
+    block_timestamp: z.string().datetime({ offset: true }),
+    from_token_address: z.string(), to_token_address: z.string(),
+    is_anomalous: z.literal(false).optional(),
+  }),
+});
+
+async function poolTrade(mint: string, pool: string) {
+  const trades = await coinGeckoRequest(`/onchain/networks/solana/pools/${pool}/trades`, "settlement_trades");
+  const rows = (trades.data as { data?: unknown[] } | null)?.data;
+  if (!Array.isArray(rows) || rows.length > 300) return null;
+  const newest = rows.flatMap(row => {
+    const trade = tradeSchema.safeParse(row).data;
+    if (!trade || ![trade.attributes.from_token_address, trade.attributes.to_token_address].includes(mint)) return [];
+    return [{ id: trade.id, observedAt: new Date(trade.attributes.block_timestamp).toISOString() }];
+  }).sort((left, right) => right.observedAt.localeCompare(left.observedAt))[0];
+  return newest ? { lastTradeAt: newest.observedAt, tradeEvidence: { endpoint: trades.endpoint, tradeId: newest.id } } : null;
+}
+
 export async function fetchCoinGeckoSolanaSnapshot(address: string): Promise<CoinGeckoSolanaSnapshot> {
   const path = "/onchain/networks/solana/tokens/" + encodeURIComponent(address);
   const { data: payload, retrievedAt, endpoint } = await coinGeckoRequest(path, "settlement_token");
@@ -61,6 +84,10 @@ export async function fetchCoinGeckoSolanaSnapshot(address: string): Promise<Coi
   const poolAddress = typeof poolReference === "string" && /^solana_[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(poolReference)
     ? poolReference.slice(7) : null;
   const lastTrade = finiteNumber(attributes?.last_trade_timestamp);
+  const tokenTradeAt = lastTrade !== null && Number.isSafeInteger(lastTrade) && lastTrade >= 0 && lastTrade < 10_000_000_000
+    ? new Date(lastTrade * 1000).toISOString() : null;
+  const activity = tokenTradeAt ? { lastTradeAt: tokenTradeAt, tradeEvidence: { endpoint, tradeId: null } } :
+    poolAddress ? await poolTrade(address, poolAddress) : null;
 
   return {
     address,
@@ -76,8 +103,7 @@ export async function fetchCoinGeckoSolanaSnapshot(address: string): Promise<Coi
       liquidityUsd: exactMarketDecimal(attributes?.total_reserve_in_usd),
     },
     poolAddress,
-    lastTradeAt: lastTrade !== null && Number.isSafeInteger(lastTrade) && lastTrade >= 0 && lastTrade < 10_000_000_000
-      ? new Date(lastTrade * 1000).toISOString() : null,
+    ...(activity ?? { lastTradeAt: null }),
     endpoint,
     fetchedAt: retrievedAt,
     sourceUrl: "https://www.geckoterminal.com/solana/tokens/" + encodeURIComponent(address),

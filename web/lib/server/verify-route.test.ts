@@ -229,9 +229,9 @@ describe("when the judge rules", () => {
 
 describe("CoinGecko-backed clauses", () => {
   const mint = "So11111111111111111111111111111111111111112";
-  const marketResponse = (volume = "20500.03", tradedAt = Date.now() - 10_000) => Response.json({
+  const marketResponse = (volume = "20500.03", tradedAt: number | null = Date.now() - 10_000) => Response.json({
     data: { id: `solana_${mint}`, attributes: { address: mint, price_usd: "1.234567891",
-      volume_usd: { h24: volume }, market_cap_usd: "", last_trade_timestamp: String(Math.floor(tradedAt / 1000)) },
+      volume_usd: { h24: volume }, market_cap_usd: "", last_trade_timestamp: tradedAt === null ? undefined : String(Math.floor(tradedAt / 1000)) },
     relationships: { top_pools: { data: [{ id: `solana_${mint}` }] } } },
   });
 
@@ -336,6 +336,19 @@ describe("CoinGecko-backed clauses", () => {
     expect((await call()).status).toBe(503);
     expect(mocks.runVerdict).not.toHaveBeenCalled();
     expect(mocks.sendVerdict).not.toHaveBeenCalled();
+  });
+
+  it("uses a trade involving the sealed mint when the token endpoint omits the timestamp", async () => {
+    const time = new Date(Date.now() - 10_000).toISOString();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(marketResponse("20500.03", null)).mockResolvedValueOnce(Response.json({
+      data: [
+        { type: "trade", id: "solana_unrelated", attributes: { block_timestamp: new Date().toISOString(), from_token_address: "other", to_token_address: "else" } },
+        { type: "trade", id: "solana_matching", attributes: { block_timestamp: time, from_token_address: "other", to_token_address: mint } },
+      ],
+    })));
+    expect(await (await call()).json()).toMatchObject({ outcome: "approved",
+      verdict: { marketChecks: [expect.objectContaining({ lastTradeAt: time, tradeEvidence: expect.objectContaining({ tradeId: "solana_matching" }) })] } });
+    expect(mocks.sendVerdict).toHaveBeenCalledTimes(1);
   });
 
   it.each([429, 503])("keeps provider error %s retryable without running the judge", async (status) => {

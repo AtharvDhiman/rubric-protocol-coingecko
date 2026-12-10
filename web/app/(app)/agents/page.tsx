@@ -7,6 +7,14 @@ import { readScoutDashboard } from "@/lib/server/scout-dashboard";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Market Scout · Rubric" };
 
+function nextWindow(eligible: Date) {
+  const earliest = Math.max(eligible.getTime(), Date.now());
+  const window = new Date(earliest);
+  window.setUTCHours(7, 0, 0, 0);
+  if (window.getTime() < earliest) window.setUTCDate(window.getUTCDate() + 1);
+  return window.toISOString();
+}
+
 export default async function AgentsPage({ searchParams }: { searchParams: Promise<{ mint?: string; date?: string; status?: string }> }) {
   const query = await searchParams;
   const mint = typeof query.mint === "string" ? query.mint.trim().slice(0, 44) : "";
@@ -30,7 +38,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       <h2>Public agent status</h2>
       <ScoutRefresh />
       <p>{data.agent?.paused ? "Paused" : data.agent ? "Scheduled" : "Awaiting first run"} · Daily at 07:00 UTC</p>
-      <p>Last completed {data.agent?.lastRunAt?.toISOString() ?? "Pending"} · Next eligible {data.agent?.nextRunAt?.toISOString() ?? "First scheduled run"}</p>
+      <p>Last completed {data.agent?.lastRunAt?.toISOString() ?? "Pending"} · Next scheduled window {data.agent?.paused ? "Paused" : data.agent ? nextWindow(data.agent.nextRunAt) : "First scheduled run"}</p>
       <dl className="scout-metrics">
         <div><dt>Token observations</dt><dd>{data.analyzed}</dd></div>
         <div><dt>Distinct discovered tokens</dt><dd>{data.discovered}</dd></div>

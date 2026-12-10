@@ -223,33 +223,6 @@ if (!worker.publicKey.equals(signer.publicKey) && !(await conn.getAccountInfo(at
 const before = (await getAccount(conn, ata)).amount;
 console.log("  Worker USDC before:", Number(before) / 1e6);
 
-// --- 1. submit through the deployed API, signed --------------------------
-const submissionHash = hashSubmissionHex(SUBMISSION);
-const issuedAt = new Date().toISOString();
-const proofSig = ed25519.sign(
-  new TextEncoder().encode(
-    workerAuthMessage({
-      taskId,
-      workerAddress: worker.publicKey.toBase58(),
-      submissionHash,
-      issuedAt,
-    })
-  ),
-  worker.secretKey.slice(0, 32)
-);
-
-const submit = await api(
-  `/api/tasks/${taskId}/submit`,
-  json({
-    content: SUBMISSION,
-    workerAddress: worker.publicKey.toBase58(),
-    proof: { signature: bs58.encode(proofSig), issuedAt },
-  })
-);
-console.log("\n  [1] POST /submit ->", submit.status, submit.ok ? "accepted" : JSON.stringify(submit.body));
-if (!submit.ok) process.exit(1);
-
-// --- 2. seal the submission on-chain -------------------------------------
 const id8 = Buffer.alloc(8);
 id8.writeBigUInt64LE(BigInt(task.onchainTaskId));
 const taskPda = PublicKey.findProgramAddressSync(
@@ -257,25 +230,36 @@ const taskPda = PublicKey.findProgramAddressSync(
   programId
 )[0];
 
-const sig = await programFor(worker).methods
-  .submitWork(Array.from(fromHex(submit.body.submissionHash)))
-  .accounts({
-    worker: worker.publicKey,
-    task: taskPda,
-    mint,
-    workerTokenAccount: ata,
-  })
-  .rpc();
-console.log("  [2] submit_work  ->", sig.slice(0, 24) + "…");
+let confirmedAt = Date.parse(task.submittedAt ?? "") || Date.now();
+if (task.state === "OPEN") {
+  const submissionHash = hashSubmissionHex(SUBMISSION);
+  const issuedAt = new Date().toISOString();
+  const workerAddress = worker.publicKey.toBase58();
+  const proofSig = ed25519.sign(new TextEncoder().encode(workerAuthMessage({ taskId, workerAddress, submissionHash, issuedAt })),
+    worker.secretKey.slice(0, 32));
+  const submit = await api(`/api/tasks/${taskId}/submit`, json({
+    content: SUBMISSION, workerAddress, proof: { signature: bs58.encode(proofSig), issuedAt },
+  }));
+  console.log("\n  [1] POST /submit ->", submit.status, submit.ok ? "accepted" : JSON.stringify(submit.body));
+  if (!submit.ok) process.exit(1);
 
-const confirm = await api("/api/tasks/confirm", json({ id: taskId, signature: sig, kind: "submit" }));
-console.log("  [3] confirm      ->", confirm.status, confirm.body?.state ?? JSON.stringify(confirm.body));
-if (!confirm.ok) process.exit(1);
+  const sig = await programFor(worker).methods.submitWork(Array.from(fromHex(submit.body.submissionHash)))
+    .accounts({ worker: worker.publicKey, task: taskPda, mint, workerTokenAccount: ata }).rpc();
+  console.log("  [2] submit_work  ->", sig.slice(0, 24) + "…");
+
+  const confirm = await api("/api/tasks/confirm", json({ id: taskId, signature: sig, kind: "submit" }));
+  console.log("  [3] confirm      ->", confirm.status, confirm.body?.state ?? JSON.stringify(confirm.body));
+  if (!confirm.ok) process.exit(1);
+  confirmedAt = Date.now();
+} else if (["SUBMITTED", "HELD"].includes(task.state) && task.workerAddress === worker.publicKey.toBase58()) {
+  console.log("  Reusing the worker's on-chain submission.");
+} else {
+  throw new Error("Proof requires an open task or this worker's existing submitted task.");
+}
 
 // --- 3. the actual test: the deployed judge, and the deployed verifier key -
 let verdict;
 if (monitorSecret) {
-  const confirmedAt = Date.parse(confirm.body.submittedAt ?? "") || Date.now();
   const delay = Math.max(0, confirmedAt + 305_000 - Date.now());
   console.log(`\n  [4] Waiting ${Math.ceil(delay / 1_000)} seconds for background retry eligibility…`);
   await wait(delay);
@@ -357,11 +341,8 @@ if (finalState === "SETTLED" || finalState === "REFUNDED") {
   console.log("  The judge returned a ruling, and the verifier key was accepted");
   console.log("  by the program — which only accepts config.verifier_authority.");
 } else if (finalState === "HELD") {
-  console.log("JUDGE REACHABLE, BUT THE TASK WAS HELD.");
-  console.log("  Read the held reason above: an API-quota message means the");
-  console.log("  Gemini key works but is rate limited; anything else means the");
-  console.log("  judge ruled but was not confident enough to settle.");
-  console.log("  The verifier key is NOT yet proven — nothing tried to sign.");
+  console.log("TASK HELD. Read the reason above for the missing evidence or verification failure.");
+  console.log("This run did not prove a finalized settlement.");
 } else {
   console.log("SOMETHING IS WRONG. State is", finalState);
 }

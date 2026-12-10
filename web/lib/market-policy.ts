@@ -51,6 +51,7 @@ export type MarketObservation = {
   sourceUrl: string;
   poolAddress: string | null;
   lastTradeAt: string | null;
+  tradeEvidence?: { endpoint: string; tradeId: string | null };
   decimals: Record<MarketMetric, string | null>;
 };
 
@@ -78,6 +79,7 @@ export function evaluateMarketClauses(clauses: string[], observations: MarketObs
       poolAddress: source ? source.poolAddress : null,
       retrievedAt: source ? source.fetchedAt : null,
       lastTradeAt: source ? source.lastTradeAt : null,
+      tradeEvidence: source ? source.tradeEvidence ?? null : null,
       observed,
       currency: "USD",
       freshness,

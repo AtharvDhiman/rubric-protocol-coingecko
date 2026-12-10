@@ -1,11 +1,12 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 
-type Kind = "token" | "settlement_token" | "new_pools" | "trending_pools" | "holders" | "ohlcv" | "entitlement";
+type Kind = "token" | "settlement_token" | "settlement_trades" | "new_pools" | "trending_pools" | "holders" | "ohlcv" | "entitlement";
 const ORIGIN = "https://pro-api.coingecko.com";
 const paths: Record<Kind, RegExp> = {
   token: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}(?:\?include=top_pools)?$/,
   settlement_token: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}$/,
+  settlement_trades: /^\/onchain\/networks\/solana\/pools\/[1-9A-HJ-NP-Za-km-z]{32,44}\/trades$/,
   new_pools: /^\/onchain\/networks\/solana\/new_pools$/,
   trending_pools: /^\/onchain\/networks\/solana\/trending_pools$/,
   holders: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}\/top_holders\?holders=10$/,
@@ -36,7 +37,7 @@ async function reserve(kind: Kind, now: Date) {
   const monthLimit = budget(process.env.COINGECKO_MONTHLY_BUDGET, 6000);
   const minuteLimit = budget(process.env.COINGECKO_MINUTE_BUDGET, 45);
   // Leave capacity for existing escrow if there is a burst of public research.
-  const allowed = (limit: number) => kind === "settlement_token" || kind === "entitlement"
+  const allowed = (limit: number) => kind.startsWith("settlement_") || kind === "entitlement"
     ? limit : Math.max(1, Math.floor(limit * 0.8));
   await prisma.$transaction(async tx => {
     for (const [key, limit] of [
