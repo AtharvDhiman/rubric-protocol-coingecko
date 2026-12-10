@@ -41,7 +41,7 @@ export const defaultScoutSettings: ScoutSettings = {
 export const watchlistSchema = z.array(z.string().regex(SOL_MINT_PATTERN)).max(WATCHLIST_LIMIT);
 export const scoutConfigSchema = z.object({
   watchlist: watchlistSchema, intervalDays: z.number().int().min(1).max(30),
-  paused: z.boolean(), settings: scoutSettingsSchema,
+  paused: z.boolean(), settings: scoutSettingsSchema, notificationsEnabled: z.boolean().optional(),
 }).strict();
 
 export type PoolObservation = {

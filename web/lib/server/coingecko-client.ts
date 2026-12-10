@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 
 type Kind = "token" | "settlement_token" | "settlement_trades" | "new_pools" | "trending_pools" | "holders" | "ohlcv" | "entitlement";
 const ORIGIN = "https://pro-api.coingecko.com";
+const COOLDOWN_KEY = "provider:cooldown";
 const paths: Record<Kind, RegExp> = {
   token: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}(?:\?include=top_pools)?$/,
   settlement_token: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}$/,
@@ -30,20 +31,34 @@ function budget(value: string | undefined, fallback: number) {
   return Number.isSafeInteger(limit) && limit > 0 ? limit : fallback;
 }
 
+export function coinGeckoAppLimits() {
+  return { daily: budget(process.env.COINGECKO_DAILY_BUDGET, 400),
+    monthly: budget(process.env.COINGECKO_MONTHLY_BUDGET, 6000),
+    minute: budget(process.env.COINGECKO_MINUTE_BUDGET, 45) };
+}
+
+export function retryAfterMs(value: string | null, now: number) {
+  if (value === null) return 0;
+  const delay = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - now;
+  return Number.isFinite(delay) ? Math.max(0, Math.min(86_400_000, delay)) : 0;
+}
+
 async function reserve(kind: Kind, now: Date) {
   if (process.env.NODE_ENV === "test" || !process.env.DATABASE_URL) return;
   const date = now.toISOString().slice(0, 10);
-  const dayLimit = budget(process.env.COINGECKO_DAILY_BUDGET, 400);
-  const monthLimit = budget(process.env.COINGECKO_MONTHLY_BUDGET, 6000);
-  const minuteLimit = budget(process.env.COINGECKO_MINUTE_BUDGET, 45);
+  const limits = coinGeckoAppLimits();
   // Leave capacity for existing escrow if there is a burst of public research.
   const allowed = (limit: number) => kind.startsWith("settlement_") || kind === "entitlement"
     ? limit : Math.max(1, Math.floor(limit * 0.8));
   await prisma.$transaction(async tx => {
+    const cooldown = await tx.coinGeckoUsage.findUnique({ where: { key: COOLDOWN_KEY }, select: { blockedUntil: true } });
+    if (cooldown?.blockedUntil && cooldown.blockedUntil > now) {
+      throw new CoinGeckoError(429, cooldown.blockedUntil.getTime() - now.getTime());
+    }
     for (const [key, limit] of [
-      [`month:${date.slice(0, 7)}`, allowed(monthLimit)],
-      [`day:${date}`, allowed(dayLimit)],
-      [`minute:${now.toISOString().slice(0, 16)}`, allowed(minuteLimit)],
+      [`month:${date.slice(0, 7)}`, allowed(limits.monthly)],
+      [`day:${date}`, allowed(limits.daily)],
+      [`minute:${now.toISOString().slice(0, 16)}`, allowed(limits.minute)],
     ] as const) {
       const rows = await tx.$queryRaw<{ count: number }[]>`
         INSERT INTO "CoinGeckoUsage" ("key","count") VALUES (${key},1)
@@ -73,12 +88,18 @@ async function request(path: string, kind: Kind): Promise<CoinGeckoObservation> 
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) {
-    const value = response.headers.get("retry-after");
-    const delay = value === null ? 0 : /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+    const now = Date.now();
+    const delay = retryAfterMs(response.headers.get("retry-after"), now) || (response.status === 429 ? 60_000 : 0);
     if (response.status === 429 && process.env.NODE_ENV !== "test") {
-      upstreamRetryAt = Date.now() + (Number.isFinite(delay) && delay > 0 ? delay : 60_000);
+      upstreamRetryAt = Math.max(upstreamRetryAt, now + delay);
+      if (process.env.DATABASE_URL) {
+        await prisma.$executeRaw`
+          INSERT INTO "CoinGeckoUsage" ("key", "count", "blockedUntil") VALUES (${COOLDOWN_KEY}, 0, ${new Date(upstreamRetryAt)})
+          ON CONFLICT ("key") DO UPDATE SET "blockedUntil" = GREATEST("CoinGeckoUsage"."blockedUntil", EXCLUDED."blockedUntil")
+        `.catch(() => console.error("[coingecko] could not persist provider cooldown"));
+      }
     }
-    throw new CoinGeckoError(response.status, Number.isFinite(delay) ? Math.max(0, delay) : 0);
+    throw new CoinGeckoError(response.status, delay);
   }
   const data: unknown = await response.json();
   return { data, endpoint, retrievedAt: new Date().toISOString() };

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { DEMO_MODE } from "@/lib/demo";
 import { isSampleRow } from "@/lib/sample-data";
 import { hashVerdictHex } from "@/lib/hash";
+import { replayArchivedMarketChecks } from "@/lib/archived-market-replay";
 import { PublicKey } from "@solana/web3.js";
 import { fetchTask } from "@/lib/server/program";
 
@@ -14,12 +15,19 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const task = await prisma.task.findUnique({ where: { id } });
   if (!task?.verdictJson || isSampleRow(task)) return NextResponse.json({ error: "Published evidence not found." }, { status: 404 });
   const calculated = hashVerdictHex(task.verdictJson);
-  const chain = await fetchTask(new PublicKey(task.creatorAddress), task.onchainTaskId, "finalized").catch(() => null);
+  const [chain, attempt] = await Promise.all([
+    fetchTask(new PublicKey(task.creatorAddress), task.onchainTaskId, "finalized").catch(() => null),
+    task.txSettle ? prisma.settlementAttempt.findUnique({ where: { signature: task.txSettle },
+      select: { taskId: true, status: true, lastValidBlockHeight: true } }) : null,
+  ]);
   const onchain = chain?.reasoningHashHex ?? null;
   const body = {
     id: task.id, signature: task.txSettle, state: chain?.state ?? "unverified",
     evidence: task.verdictJson, sha256: calculated, storedSha256: task.verdictReasoningHash,
     onChainSha256: onchain,
+    replay: replayArchivedMarketChecks(task.verdictJson),
+    settlementAttempt: attempt?.taskId === task.id && attempt.status === "finalized"
+      ? { status: attempt.status, lastValidBlockHeight: attempt.lastValidBlockHeight } : null,
     status: onchain ? onchain === calculated ? "matched" : "mismatch" : "unanchored",
   };
   const download = new URL(request.url).searchParams.get("download") === "1";

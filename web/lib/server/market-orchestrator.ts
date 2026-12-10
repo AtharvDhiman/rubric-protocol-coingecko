@@ -1,13 +1,15 @@
 import "server-only";
-import type { MarketAgent, Prisma } from "@prisma/client";
+import { Prisma, type MarketAgent } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { WATCHLIST_LIMIT, defaultScoutSettings, matchesScout, rankPool, retryAt, riskAssessment, scoutSettingsSchema, type PoolObservation } from "@/lib/market-scout";
 import { acquireAutomationLease, releaseAutomationLease } from "./automation-lease";
 import { CoinGeckoError } from "./coingecko-client";
 import { discoverMarketPools, enrichPool, observeWatchedMint } from "./market-pools";
+import { marketNotificationEvents } from "./scout-notifications";
 
 export const PUBLIC_SCOUT = "public-scout";
 export const SCOUT_LEASE = "market-scout:cron";
+export const SCOUT_HEARTBEAT = "market-scout";
 const MAX_ATTEMPTS = 3;
 const STALE_RUN_MS = 6 * 60_000;
 const OWNERS_PER_TICK = 3;
@@ -56,13 +58,23 @@ async function collect(agent: MarketAgent) {
   const screened = candidates.filter(pool => matchesScout(pool, basic)).slice(0, 16);
   const enriched = await Promise.all(screened.slice(0, 4).map(enrichPool));
   const poolSource = [...watched, ...enriched, ...screened.slice(4)];
+  const priorRows = poolSource.length > 0 ? await prisma.$queryRaw<{ mint: string; evidence: Prisma.JsonValue; risk: number | null }[]>`
+    SELECT requested.mint, prior.evidence, prior.risk
+    FROM unnest(ARRAY[${Prisma.join(poolSource.map(pool => pool.mint))}]::text[]) AS requested(mint)
+    JOIN LATERAL (
+      SELECT snapshot.evidence, snapshot.risk
+      FROM "MarketSnapshot" AS snapshot
+      JOIN "MarketRun" AS run ON run.id = snapshot."runId"
+      WHERE snapshot.network = 'solana' AND snapshot.mint = requested.mint AND run."agentId" = ${agent.id}
+      ORDER BY snapshot."observedAt" DESC, snapshot."runId" DESC
+      LIMIT 1
+    ) AS prior ON true
+  ` : [];
+  const previousByMint = new Map(priorRows.map(row => [row.mint, row]));
   const results = [];
   for (const pool of poolSource) {
     const risk = riskAssessment(pool, settings);
-    const prior = await prisma.marketSnapshot.findFirst({
-      where: { network: pool.network, mint: pool.mint, run: { agentId: agent.id } },
-      orderBy: { observedAt: "desc" }, select: { evidence: true, risk: true },
-    });
+    const prior = previousByMint.get(pool.mint);
     const previous = previousPool(prior?.evidence);
     const alerts: string[] = [];
     const match = matchesScout(pool, settings);
@@ -100,11 +112,15 @@ export async function runMarketScout(agentId: string, manual = false) {
     if (!unfinished && work.status !== "queued") return { status: work.status, id: work.id };
     const advance = new Date(Math.max(now.getTime(), agent.nextRunAt.getTime()) + agent.intervalDays * 86_400_000);
     // Scheduled jobs align to the Vercel window rather than drifting with each invocation.
-    advance.setUTCHours(6, 0, 0, 0);
+    advance.setUTCHours(7, 0, 0, 0);
     if (work.attempts >= MAX_ATTEMPTS) {
       await prisma.$transaction([
         prisma.marketRun.update({ where: { id: work.id }, data: { status: "failed", errorCode: "JOB_RESTART_LIMIT", finishedAt: now, retryAt: null } }),
         prisma.marketAgent.update({ where: { id: agentId }, data: { nextRunAt: advance } }),
+        ...(agent.notificationsEnabled && agent.id !== PUBLIC_SCOUT ? [prisma.scoutNotification.createMany({
+          data: { wallet: agentId, eventKey: `failure:${work.id}`, kind: "scout", message: "Market Scout reached its recovery limit." },
+          skipDuplicates: true,
+        })] : []),
       ]);
       return { status: "failed", id: work.id };
     }
@@ -113,6 +129,8 @@ export async function runMarketScout(agentId: string, manual = false) {
     try {
       const report = await collect(agent);
       const finishedAt = new Date();
+      const notifications = agent.notificationsEnabled && agent.id !== PUBLIC_SCOUT
+        ? marketNotificationEvents(agent.id, finishedAt, report.results) : [];
       await prisma.$transaction([
         prisma.marketSnapshot.createMany({ data: report.results.map(observation => ({
           runId: work.id, network: observation.pool.network, mint: observation.pool.mint,
@@ -124,6 +142,7 @@ export async function runMarketScout(agentId: string, manual = false) {
           report: { checked: report.checked, discovered: report.discovered, watched: report.watched, sourceFailures: report.sourceFailures },
         } }),
         prisma.marketAgent.update({ where: { id: agentId }, data: { lastRunAt: finishedAt, ...(manual && !unfinished ? {} : { nextRunAt: advance }) } }),
+        ...(notifications.length ? [prisma.scoutNotification.createMany({ data: notifications, skipDuplicates: true })] : []),
       ]);
       return { status: "succeeded", id: work.id, checked: report.checked };
     } catch (error) {
@@ -135,6 +154,10 @@ export async function runMarketScout(agentId: string, manual = false) {
           errorCode: error instanceof CoinGeckoError ? `COINGECKO_${error.status}` : "MARKET_DATA_UNAVAILABLE",
         } }),
         prisma.marketAgent.update({ where: { id: agentId }, data: { nextRunAt: due } }),
+        ...(!retry && agent.notificationsEnabled && agent.id !== PUBLIC_SCOUT ? [prisma.scoutNotification.createMany({
+          data: { wallet: agentId, eventKey: `failure:${work.id}`, kind: "scout", message: "Market Scout could not complete the run after its retry limit." },
+          skipDuplicates: true,
+        })] : []),
       ]);
       return { status: retry ? "retry" : "failed", id: work.id };
     }
@@ -147,18 +170,26 @@ export async function runMarketSchedule() {
   const token = await acquireAutomationLease(SCOUT_LEASE);
   if (!token) return { status: "busy", runs: [] };
   try {
+    const startedAt = new Date();
+    await prisma.scoutHeartbeat.upsert({ where: { id: SCOUT_HEARTBEAT },
+      create: { id: SCOUT_HEARTBEAT, startedAt }, update: { startedAt } });
     await ensurePublicScout();
     const cleanupCutoff = new Date(Date.now() - 7 * 86_400_000);
     await Promise.all([
       prisma.marketCommand.deleteMany({ where: { acceptedAt: { lt: cleanupCutoff } } }),
       prisma.$executeRaw`DELETE FROM "CoinGeckoUsage" WHERE "key" LIKE 'minute:%' AND "key" < ${`minute:${cleanupCutoff.toISOString().slice(0, 16)}`}`,
     ]);
-    const due = await prisma.marketAgent.findMany({
-      where: { paused: false, nextRunAt: { lte: new Date() } },
-      orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],
-      take: OWNERS_PER_TICK, select: { id: true },
-    });
-    return { status: "complete", runs: await Promise.all(due.map(agent => runMarketScout(agent.id))) };
+    const where = { paused: false, nextRunAt: { lte: startedAt } };
+    const [due, count] = await Promise.all([
+      prisma.marketAgent.findMany({ where, orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],
+        take: OWNERS_PER_TICK, select: { id: true } }),
+      prisma.marketAgent.count({ where }),
+    ]);
+    const results = await Promise.allSettled(due.map(agent => runMarketScout(agent.id)));
+    const runs = results.map(item => item.status === "fulfilled" ? item.value : { status: "error" as const });
+    await prisma.scoutHeartbeat.update({ where: { id: SCOUT_HEARTBEAT },
+      data: { completedAt: new Date(), due: count, runs: runs.length } });
+    return { status: "complete", runs };
   } finally {
     await releaseAutomationLease(SCOUT_LEASE, token);
   }

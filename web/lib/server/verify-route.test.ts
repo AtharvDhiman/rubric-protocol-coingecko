@@ -9,6 +9,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/server/settlement-attempt", async importActual => {
+  const actual = await importActual<typeof import("@/lib/server/settlement-attempt")>();
+  return { ...actual, reconcileSettlementAttempt: vi.fn(async () => ({ status: "none" })) };
+});
+
 const mocks = vi.hoisted(() => {
   process.env.DATABASE_URL = "postgresql://test/test";
   return {
@@ -24,7 +29,12 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/db", () => ({
-  prisma: { task: { findUnique: mocks.findUnique, update: mocks.update, updateMany: mocks.updateMany } },
+  prisma: {
+    task: { findUnique: mocks.findUnique, update: mocks.update, updateMany: mocks.updateMany },
+    $transaction: (execute: (tx: unknown) => unknown) => execute({
+      task: { update: mocks.update }, settlementAttempt: { updateMany: vi.fn() }, scoutNotification: { createMany: vi.fn() },
+    }),
+  },
   serializeBigInts: (v: unknown) =>
     JSON.parse(JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x))),
 }));

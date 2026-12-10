@@ -53,3 +53,9 @@ Chrome readings are single desktop samples with a fresh browser page. They are s
 | Stats | 1,984 ms | 772 ms |
 
 These single observations do not establish percentile improvements. Instrumented coverage and load-test percentiles were not measured.
+
+## Continuation verification
+
+The focused P0 run passed 80 tests covering settlement recovery, both ruling routes, the verifier monitor and Scout job recovery. The expanded suite covers the signed inbox boundary, archived comparison replay and Retry-After parsing. Applied all seven migrations to isolated PGlite and checked the pending-settlement partial unique index, task foreign key, a retry after expiry and notification deduplication per wallet.
+
+The settlement repair retains the signed transaction signature, last valid block height and exact verdict before sending. Recovery requires finalized signature status and the same on-chain reasoning hash before publishing a receipt.

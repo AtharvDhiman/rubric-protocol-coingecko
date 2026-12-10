@@ -36,10 +36,18 @@ export async function POST(request: Request) {
     const accepted = await prisma.marketCommand.createMany({ data: { id: `${wallet}:${nonce}`, wallet, action: command.action }, skipDuplicates: true });
     if (!accepted.count) return reply("This authorization was already used.", 409);
     if (command.action === "read") {
-      const agent = await prisma.marketAgent.findUnique({ where: { id: wallet }, include: {
+      const [agent, notifications] = await Promise.all([prisma.marketAgent.findUnique({ where: { id: wallet }, include: {
         runs: { take: 8, orderBy: { startedAt: "desc" }, include: { snapshots: { take: 20 } } },
-      } });
-      return NextResponse.json({ agent });
+      } }), prisma.scoutNotification.findMany({ where: { wallet },
+        orderBy: [{ readAt: { sort: "asc", nulls: "first" } }, { createdAt: "desc" }], take: 25,
+        select: { id: true, kind: true, message: true, taskId: true, createdAt: true, readAt: true },
+      })]);
+      return NextResponse.json({ agent, notifications });
+    }
+    if (command.action === "acknowledge") {
+      const readAt = new Date();
+      const result = await prisma.scoutNotification.updateMany({ where: { id: command.notificationId, wallet, readAt: null }, data: { readAt } });
+      return result.count ? NextResponse.json({ readAt }) : reply("An unread notification with this ID was not found.", 404);
     }
     if (command.action === "configure") {
       const data = { ...command.config, watchlist: [...new Set(command.config.watchlist)] };

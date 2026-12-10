@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+vi.mock("./settlement-attempt", () => ({ reconcilePendingSettlements: vi.fn().mockResolvedValue(0) }));
+
 const mocks = vi.hoisted(() => ({
   acquire: vi.fn(),
   release: vi.fn(),

@@ -78,6 +78,7 @@ export function evaluateMarketClauses(clauses: string[], observations: MarketObs
       sourceUrl: source ? source.sourceUrl : null,
       poolAddress: source ? source.poolAddress : null,
       retrievedAt: source ? source.fetchedAt : null,
+      evaluatedAt: new Date(now).toISOString(),
       lastTradeAt: source ? source.lastTradeAt : null,
       tradeEvidence: source ? source.tradeEvidence ?? null : null,
       observed,

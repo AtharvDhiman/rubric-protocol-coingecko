@@ -15,19 +15,30 @@ function nextWindow(eligible: Date) {
   return window.toISOString();
 }
 
-export default async function AgentsPage({ searchParams }: { searchParams: Promise<{ mint?: string; date?: string; status?: string }> }) {
+function utcDate(value?: string) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value) ? date : undefined;
+}
+
+function heartbeatStatus(heartbeat?: { startedAt: Date; completedAt: Date | null } | null) {
+  if (!heartbeat) return "Awaiting a scheduler heartbeat";
+  if (!heartbeat.completedAt || heartbeat.startedAt > heartbeat.completedAt) {
+    return Date.now() - heartbeat.startedAt.getTime() > 360_000 ? "Latest scheduler check was interrupted" : "Scheduler check in progress";
+  }
+  return Date.now() - heartbeat.completedAt.getTime() > 26 * 3_600_000 ? "Scheduler check overdue" : "Scheduler check completed";
+}
+
+export default async function AgentsPage({ searchParams }: { searchParams: Promise<{ mint?: string; date?: string; through?: string; status?: string }> }) {
   const query = await searchParams;
   const mint = typeof query.mint === "string" ? query.mint.trim().slice(0, 44) : "";
-  const start = typeof query.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(query.date) ? new Date(query.date) : undefined;
+  const start = utcDate(query.date);
+  const end = utcDate(query.through);
+  const until = end ? new Date(end.getTime() + 86_400_000) : undefined;
   const status = typeof query.status === "string" ? query.status : "";
-  const data = await readScoutDashboard({ mint: mint || undefined,
-    from: start && Number.isFinite(start.getTime()) ? start : undefined, status }).catch(() => null);
-  const latestRunId = data?.runs.find(run => run.status === "succeeded")?.id;
-  const rows = (data?.snapshots ?? []).map(snapshot => ({
-    runId: snapshot.runId, row: snapshot.evidence as unknown as ScoutEvidenceRow,
-  }));
-  const leaderboard = rows.filter(({ runId, row }) => (mint || runId === latestRunId) && row.match)
-    .map(({ row }) => row).sort((a, b) => b.ranking - a.ranking);
+  const data = await readScoutDashboard({ mint: mint || undefined, from: start, until, status }).catch(() => null);
+  const rows = (data?.snapshots ?? []).map(snapshot => snapshot.evidence as unknown as ScoutEvidenceRow);
+  const leaderboard = mint ? rows : rows.filter(row => row.match).sort((a, b) => b.ranking - a.ranking);
   return <article className="app-stack">
     <header className="app-intro">
       <h1 className="page-title">Market Scout</h1>
@@ -39,6 +50,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       <ScoutRefresh />
       <p>{data.agent?.paused ? "Paused" : data.agent ? "Scheduled" : "Awaiting first run"} · Daily at 07:00 UTC</p>
       <p>Last completed {data.agent?.lastRunAt?.toISOString() ?? "Pending"} · Next scheduled window {data.agent?.paused ? "Paused" : data.agent ? nextWindow(data.agent.nextRunAt) : "First scheduled run"}</p>
+      <p>{heartbeatStatus(data.heartbeat)}{data.heartbeat?.completedAt ? ` · ${data.heartbeat.completedAt.toISOString()} · ${data.heartbeat.runs} of ${data.heartbeat.due} due watchlists checked` : ""}</p>
       <dl className="scout-metrics">
         <div><dt>Token observations</dt><dd>{data.analyzed}</dd></div>
         <div><dt>Distinct discovered tokens</dt><dd>{data.discovered}</dd></div>
@@ -51,11 +63,22 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         {data.states.map(row => <div key={row.state}><dt>{row.state === "SETTLED" ? "Paid verdicts" : row.state === "REFUNDED" ? "Refund verdicts" : "Held verdicts"}</dt><dd>{row._count.id}</dd></div>)}
       </dl>
     </section> : <p role="status">Live activity storage is unavailable on this deployment.</p>}
+    {data && <section className="app-card">
+      <h2>CoinGecko request budget</h2>
+      <p>{data.dayCalls} of {data.limits.daily} UTC day requests reserved · {data.monthCalls} of {data.limits.monthly} UTC month requests reserved.</p>
+      <p>These are Rubric application counters. They include requests reserved before sending.</p>
+      <details><summary>Today’s requests by endpoint</summary>
+        {data.endpoints.length ? <ul>{data.endpoints.map(endpoint => (
+          <li key={endpoint.kind}>{endpoint.kind.replaceAll("_", " ")} · {endpoint.attempts}</li>
+        ))}</ul> : <p>No metered requests yet today.</p>}
+      </details>
+    </section>}
     <section className="app-card">
       <h2>Filter evidence and runs</h2>
       <form className="scout-metrics">
         <label>Exact token mint <input className="app-input" name="mint" defaultValue={mint} /></label>
-        <label>From UTC date <input className="app-input" type="date" name="date" defaultValue={start && Number.isFinite(start.getTime()) ? start.toISOString().slice(0, 10) : ""} /></label>
+        <label>From UTC date <input className="app-input" type="date" name="date" defaultValue={start?.toISOString().slice(0, 10) ?? ""} /></label>
+        <label>Through UTC date <input className="app-input" type="date" name="through" defaultValue={end?.toISOString().slice(0, 10) ?? ""} /></label>
         <label>Run status <select className="app-input" name="status" defaultValue={status}>
           <option value="">All</option><option value="succeeded">Succeeded</option><option value="running">Running</option><option value="retry">Retry pending</option><option value="failed">Failed</option>
         </select></label>
@@ -63,7 +86,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       </form>
     </section>
     <section className="app-stack" aria-labelledby="leaderboard"><h2 id="leaderboard">{mint ? "Token observation history" : "Emerging pool leaderboard"}</h2>
-      <p>Market data by <a href="https://www.coingecko.com/en/api/">CoinGecko API</a>. Latest completed run, ranked by liquidity, volume and activity.</p>
+      <p>Market data by <a href="https://www.coingecko.com/en/api/">CoinGecko API</a>. {mint ? "Saved observations in the selected date range." : "Latest completed run in the selected date range, ranked by liquidity, volume and activity."}</p>
       <ScoutEvidence items={leaderboard} />
     </section>
     <section className="app-card" aria-labelledby="execution-history"><h2 id="execution-history">Execution history</h2>

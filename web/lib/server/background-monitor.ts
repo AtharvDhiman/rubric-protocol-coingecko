@@ -9,6 +9,8 @@ import { DEFAULT_MIN_AGE_MS } from "@/lib/stuck-tasks";
 import { acquireAutomationLease, releaseAutomationLease } from "./automation-lease";
 import { verifyTask } from "./verify-task";
 import { getVerifierHealth } from "./verifier-health";
+import { reconcilePendingSettlements } from "./settlement-attempt";
+import { publishScoutNotifications } from "./scout-notifications";
 
 const MONITOR = "verification-monitor";
 const MONITOR_MAX_AGE_MS = 26 * 60 * 60_000;
@@ -43,13 +45,22 @@ export async function runBackgroundMonitor() {
   if (!token) return null;
   try {
     const where = eligibleTasks(new Date());
-    const [health, eligible] = await Promise.all([
+    const [health, reconciled] = await Promise.all([
       getVerifierHealth(),
-      prisma.task.count({ where }),
+      reconcilePendingSettlements(),
     ]);
+    const eligible = await prisma.task.count({ where });
     if (!health.ok) console.warn("[monitor] verifier health", { level: health.level, canSettle: health.canSettle });
+    const operator = process.env.MARKET_OPERATOR_ADDRESS;
+    if (!health.ok && operator) {
+      await publishScoutNotifications(prisma, [{ wallet: operator, kind: "verifier",
+        eventKey: `verifier:${new Date().toISOString().slice(0, 10)}:${health.level}`,
+        message: `Verifier health needs attention (${health.level}). Check Rubric Stats.` }]).catch(() => {
+        console.error("[monitor] could not deliver verifier health notification");
+      });
+    }
 
-    let outcome = health.canSettle ? "idle" : "verifier_unavailable";
+    let outcome = health.canSettle ? reconciled > 0 ? "reconciled" : "idle" : "verifier_unavailable";
     let attempted = 0;
     if (health.canSettle && eligible > 0) {
       // Run at most one verification within the function time budget. Rotate older

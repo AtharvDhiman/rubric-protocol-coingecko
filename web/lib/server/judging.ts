@@ -3,12 +3,13 @@ import "server-only";
 import { PublicKey } from "@solana/web3.js";
 import type { Prisma, Task } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { hashRubricHex, hashSubmissionHex, hashVerdict, hashVerdictHex } from "@/lib/hash";
+import { hashRubricHex, hashSubmissionHex, hashVerdict } from "@/lib/hash";
 import { isOperationalHold, operationalHold } from "@/lib/holds";
 import { hideSampleOnMainnet, isSampleRow } from "@/lib/sample-data";
 import { classifyStuck, DEFAULT_MIN_AGE_MS } from "@/lib/stuck-tasks";
 import { fetchTask, sendVerdict, type OnChainTask } from "@/lib/server/program";
 import { getVerifierHealth } from "@/lib/server/verifier-health";
+import { reconcileSettlementAttempt, recordFinalizedSettlement, recordSettlementAttempt } from "./settlement-attempt";
 
 /**
  * The checks that must pass before ANYONE may rule on a task, and the settlement that
@@ -63,6 +64,20 @@ export async function prepareRuling(
   // A sample row does not exist on mainnet, so nobody - judge or reviewer - may rule on one.
   const task = hideSampleOnMainnet(await prisma.task.findUnique({ where: { id } }));
   if (!task || task.state === "PENDING") return fail(404, { error: "Task not found." });
+  try {
+    const recovery = await reconcileSettlementAttempt(task);
+    if (recovery.status === "pending") {
+      return fail(409, { error: "The prior settlement is awaiting finality or expiry.", code: "SETTLEMENT_PENDING" });
+    }
+    if (recovery.status === "finalized") {
+      return fail(409, { error: "The prior settlement has finalized.", state: recovery.updated.state, signature: recovery.signature });
+    }
+    if (recovery.status === "superseded") {
+      return fail(409, { error: "The chain finalized a different transaction.", code: "SETTLEMENT_SUPERSEDED" });
+    }
+  } catch {
+    return fail(503, { error: "Could not reconcile the preceding settlement.", code: "SETTLEMENT_PENDING" });
+  }
   if (task.state === "SETTLED" || task.state === "REFUNDED") {
     return fail(409, { error: "This task has already been decided.", state: task.state });
   }
@@ -100,7 +115,7 @@ export async function prepareRuling(
   try {
     onChain = await fetchTask(creator, task.onchainTaskId);
   } catch (error) {
-    console.error(`[${label}] chain read failed:`, error);
+    console.error(`[${label}] chain read failed:`, error instanceof Error ? error.name : "unknown");
     return fail(503, { error: "Could not read the task from the chain." });
   }
   if (!onChain) return fail(409, { error: "This task does not exist on-chain." });
@@ -221,6 +236,7 @@ export async function settleVerdict(params: {
   const { task, creator, approved, confidence, published, label, onFailure } = params;
 
   let signature: string;
+  let recorded = false;
   try {
     signature = await sendVerdict({
       creator,
@@ -230,12 +246,27 @@ export async function settleVerdict(params: {
       approved,
       confidence,
       reasoningHash: hashVerdict(published),
+      beforeBroadcast: async attempt => {
+        await recordSettlementAttempt(task.id, { approved, confidence, published }, attempt);
+        recorded = true;
+      },
     });
   } catch (error) {
     // Never leak the SDK error to the caller - it can contain RPC internals.
-    console.error(`[${label}] submit_verdict failed:`, error);
+    console.error(`[${label}] submit_verdict failed:`, error instanceof Error ? error.name : "unknown");
 
-    // Did something else already decide it?
+    if (recorded) {
+      const recovery = await reconcileSettlementAttempt(task).catch(() => null);
+      if (recovery?.status === "finalized") return { ok: true, signature: recovery.signature, updated: recovery.updated };
+      if (recovery?.status === "superseded") return fail(409, { error: "The chain finalized a different transaction.", code: "SETTLEMENT_SUPERSEDED" });
+      if (!recovery || recovery.status === "pending") {
+        if (onFailure === "hold") await prisma.task.update({ where: { id: task.id },
+          data: { state: "HELD", heldReason: operationalHold(pendingSettlement) } });
+        return fail(503, { error: "The settlement was recorded and is awaiting reconciliation.", code: "SETTLEMENT_PENDING" });
+      }
+    }
+
+    // The legacy path also handles errors before the transaction is journaled.
     const now = await fetchTask(creator, task.onchainTaskId, "finalized").catch(() => null);
     if (now && (now.state === "settled" || now.state === "refunded")) {
       await prisma.task.update({
@@ -278,17 +309,6 @@ export async function settleVerdict(params: {
     });
   }
 
-  const updated = await prisma.task.update({
-    where: { id: task.id },
-    data: {
-      state: approved ? "SETTLED" : "REFUNDED",
-      verdictJson: published as unknown as Prisma.InputJsonValue,
-      verdictReasoningHash: hashVerdictHex(published),
-      confidence,
-      txSettle: signature,
-      decidedAt: new Date(),
-      heldReason: null,
-    },
-  });
+  const updated = await recordFinalizedSettlement(task, { signature, approved, confidence, published: published as Prisma.InputJsonObject });
   return { ok: true, signature, updated };
 }

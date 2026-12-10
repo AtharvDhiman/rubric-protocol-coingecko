@@ -5,9 +5,12 @@ import bs58 from "bs58";
 import { beforeEach, expect, it, vi } from "vitest";
 import { scoutCommandMessage, type ScoutCommand } from "@/lib/scout-command";
 
-const mocks = vi.hoisted(() => ({ createMany: vi.fn(), upsert: vi.fn(), run: vi.fn() }));
+const mocks = vi.hoisted(() => ({ createMany: vi.fn(), upsert: vi.fn(), run: vi.fn(), updateMany: vi.fn() }));
 vi.mock("@/lib/demo", () => ({ DEMO_MODE: false }));
-vi.mock("@/lib/db", () => ({ prisma: { marketCommand: { createMany: mocks.createMany }, marketAgent: { upsert: mocks.upsert } } }));
+vi.mock("@/lib/db", () => ({ prisma: {
+  marketCommand: { createMany: mocks.createMany }, marketAgent: { upsert: mocks.upsert },
+  scoutNotification: { updateMany: mocks.updateMany },
+} }));
 vi.mock("./market-orchestrator", () => ({ ensurePublicScout: vi.fn(), PUBLIC_SCOUT: "public-scout", runMarketScout: mocks.run }));
 import { POST } from "@/app/api/scout/command/route";
 
@@ -28,6 +31,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.createMany.mockResolvedValue({ count: 1 });
   mocks.run.mockResolvedValue({ status: "succeeded" });
+  mocks.updateMany.mockResolvedValue({ count: 1 });
 });
 it("rejects cross-origin, stale and tampered commands before writing", async () => {
   expect((await call(build({ action: "run" }), "https://other.example")).status).toBe(403);
@@ -46,4 +50,14 @@ it("accepts a signed run for the same wallet and rejects its nonce replay", asyn
   mocks.createMany.mockResolvedValueOnce({ count: 0 });
   expect((await call(request)).status).toBe(409);
   expect(mocks.run).toHaveBeenCalledExactlyOnceWith(wallet, true);
+});
+
+it("acknowledges an inbox item only for the wallet authenticated by the signature", async () => {
+  const notificationId = "c12345678901234567890";
+  expect((await call(build({ action: "acknowledge", notificationId }))).status).toBe(200);
+  expect(mocks.updateMany).toHaveBeenCalledWith({
+    where: { id: notificationId, wallet, readAt: null }, data: { readAt: expect.any(Date) },
+  });
+  mocks.updateMany.mockResolvedValueOnce({ count: 0 });
+  expect((await call(build({ action: "acknowledge", notificationId }))).status).toBe(404);
 });

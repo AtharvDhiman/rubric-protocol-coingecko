@@ -14,3 +14,10 @@ Vercel Hobby is confirmed for this project. Use daily cron with durable Postgres
 2. Persist discovery and monitoring configuration, scheduled runs, snapshots, retries, API usage and activity. Add Solana pool discovery and explainable independent risk factors.
 3. Add a wallet-free demo, evidence inspector and constrained natural language tool routing. Sign and scope persistent mutations.
 4. Test acceptance and recovery, deploy a preview, migrate additively and verify live Devnet. Implement P1 work after P0 checks.
+
+## Follow-up sequence from the verified release
+
+1. Protect recovery of signed settlements. Exercise finalized, unconfirmed, expired and different-transaction cases before promoting the change.
+2. Correct the dashboard's date and status filters and persist a scheduler heartbeat across invocations.
+3. Add authenticated in-app alert history and acknowledgement. Replay the archived deterministic checks with their original timestamps, then report application-level credit usage and durable provider cooldown.
+4. Verify the additive database changes, preview, production routes and Devnet settlement. Keep deployment-only gaps explicit in the status tracker.

@@ -85,6 +85,8 @@ model Task {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  settlementAttempts SettlementAttempt[]
+
   /// The real identity of a task on-chain is (creator, task_id).
   @@unique([creatorAddress, onchainTaskId])
   @@index([state, createdAt])
@@ -96,6 +98,21 @@ model AutomationLease {
   id        String   @id
   token     String
   expiresAt DateTime
+}
+
+model SettlementAttempt {
+  signature            String   @id
+  taskId               String
+  task                 Task     @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  lastValidBlockHeight Int
+  reasoningHash        String
+  published            Json
+  approved             Boolean
+  confidence           Int
+  status               String   @default("pending")
+  checkedAt            DateTime @default(now())
+
+  @@index([status, checkedAt])
 }
 
 // Latest completed health check and retry summary, shown on the Stats page.
@@ -112,6 +129,7 @@ model AutomationMonitor {
 model CoinGeckoUsage {
   key   String @id
   count Int
+  blockedUntil DateTime?
 }
 
 model MarketAgent {
@@ -119,6 +137,7 @@ model MarketAgent {
   watchlist    String[]
   settings     Json
   intervalDays Int      @default(1)
+  notificationsEnabled Boolean @default(true)
   paused       Boolean  @default(false)
   nextRunAt    DateTime @default(now())
   lastRunAt    DateTime?
@@ -147,6 +166,14 @@ model MarketRun {
   @@index([agentId, startedAt])
 }
 
+model ScoutHeartbeat {
+  id          String    @id
+  startedAt   DateTime
+  completedAt DateTime?
+  due         Int       @default(0)
+  runs        Int       @default(0)
+}
+
 model MarketSnapshot {
   runId      String
   run        MarketRun @relation(fields: [runId], references: [id], onDelete: Restrict)
@@ -166,4 +193,18 @@ model MarketCommand {
   wallet     String
   action     String
   acceptedAt DateTime @default(now())
+}
+
+model ScoutNotification {
+  id        String   @id @default(cuid())
+  wallet    String
+  eventKey  String
+  kind      String
+  message   String
+  taskId    String?
+  createdAt DateTime @default(now())
+  readAt    DateTime?
+
+  @@unique([wallet, eventKey])
+  @@index([wallet, createdAt])
 }

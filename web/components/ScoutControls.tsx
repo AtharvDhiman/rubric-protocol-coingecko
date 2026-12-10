@@ -6,14 +6,23 @@ import bs58 from "bs58";
 import { defaultScoutSettings, scoutConfigSchema, type ScoutSettings } from "@/lib/market-scout";
 import { scoutCommandMessage, type ScoutCommand } from "@/lib/scout-command";
 
-type Agent = { paused: boolean; watchlist: string[]; intervalDays: number; settings: ScoutSettings; lastRunAt?: string; nextRunAt?: string;
+type Agent = { paused: boolean; watchlist: string[]; intervalDays: number; notificationsEnabled?: boolean; settings: ScoutSettings; lastRunAt?: string; nextRunAt?: string;
   runs?: { id: string; status: string; startedAt: string; errorCode: string | null; snapshots: { mint: string; alerts: string[] }[] }[] };
 
 export function ScoutControls() {
+  const { publicKey } = useWallet();
+  return <ScoutControlForm key={publicKey?.toBase58() ?? "disconnected"} />;
+}
+
+type Notification = { id: string; message: string; taskId: string | null; createdAt: string; readAt: string | null };
+
+function ScoutControlForm() {
   const { publicKey, signMessage } = useWallet();
   const [watch, setWatch] = useState("");
   const [interval, setIntervalDays] = useState(1);
   const [paused, setPaused] = useState(false);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
   const [settings, setSettings] = useState(JSON.stringify(defaultScoutSettings, null, 2));
   const [agent, setAgent] = useState<Agent | null>(null);
   const [info, setInfo] = useState("");
@@ -34,6 +43,11 @@ export function ScoutControls() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
+      if (command.action === "acknowledge") {
+        setNotifications(previous => previous.map(event => event.id === command.notificationId ? { ...event, readAt: result.readAt } : event));
+        return;
+      }
+      if (command.action === "read") setNotifications(result.notifications ?? []);
       if (command.action === "run") {
         setInfo(`Run status: ${result.status}. Load settings and history to see the evidence and alerts.`);
         return;
@@ -47,6 +61,7 @@ export function ScoutControls() {
       setWatch(result.agent.watchlist.join("\n"));
       setIntervalDays(result.agent.intervalDays);
       setPaused(result.agent.paused);
+      setNotificationsEnabled(result.agent.notificationsEnabled ?? true);
       setSettings(JSON.stringify(result.agent.settings, null, 2));
       setInfo(command.action === "configure" ? "Monitoring settings saved." : "Monitoring settings loaded.");
     } catch (error) {
@@ -60,7 +75,7 @@ export function ScoutControls() {
     try {
       const config = scoutConfigSchema.parse({
         watchlist: watch.split(/[\s,]+/).filter(Boolean), intervalDays: interval, paused,
-        settings: JSON.parse(settings),
+        settings: JSON.parse(settings), notificationsEnabled,
       });
       void send({ action: "configure", config });
     } catch { setInfo("Use up to four Solana mints, an interval between 1 and 30 days, and valid filter settings."); }
@@ -78,6 +93,7 @@ export function ScoutControls() {
           <input className="app-input" type="number" min="1" max="30" value={interval} onChange={event => setIntervalDays(event.target.valueAsNumber)} />
         </label>
         <label><input type="checkbox" checked={paused} onChange={event => setPaused(event.target.checked)} /> Pause scheduled runs</label>
+        <label><input type="checkbox" checked={notificationsEnabled} onChange={event => setNotificationsEnabled(event.target.checked)} /> Send market and run alerts to my Rubric inbox</label>
         <details><summary>Discovery filters and risk weights</summary>
           <label>JSON configuration<textarea className="app-input" rows={13} spellCheck={false} value={settings} onChange={event => setSettings(event.target.value)} /></label>
         </details>
@@ -90,6 +106,15 @@ export function ScoutControls() {
       {busy && <p role="status">Waiting for the signed request to finish…</p>}
     </>}
     {info && <p role="status">{info}</p>}
+    {notifications.length > 0 && <section aria-labelledby="scout-inbox">
+      <h3 id="scout-inbox">Inbox · {notifications.filter(event => !event.readAt).length} unread in this view</h3>
+      <ul>{notifications.map(event => <li key={event.id}>
+        <time dateTime={event.createdAt}>{event.createdAt}</time>{" · "}{event.message}{" "}
+        {event.taskId && <a href={`/task/${event.taskId}`}>Open receipt</a>}{" "}
+        {!event.readAt && <button type="button" className="btn" disabled={busy}
+          onClick={() => void send({ action: "acknowledge", notificationId: event.id })}>Mark read</button>}
+      </li>)}</ul>
+    </section>}
     {agent && <>
       <p>Last run {agent.lastRunAt ?? "Pending"} · Next eligible {agent.paused ? "Paused" : agent.nextRunAt}</p>
       {agent.runs?.map(run => <details key={run.id}>

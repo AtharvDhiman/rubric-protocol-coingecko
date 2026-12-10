@@ -16,3 +16,21 @@
 | UI and performance | Partially Implemented | Existing theme carried through the new pages. Chrome measured both desktop and mobile. | A separate dark theme and sustained-load performance profiling remain pending. |
 | CI and dependency hardening | Tested | GitHub Actions and Vercel Production passed. The release audit has zero critical findings. | 15 high and 17 moderate findings remain in the production dependency audit. |
 | Submission package and video | Partially Implemented | README, evidence, screenshots, deployment notes, judge walkthrough and three-minute script are in the repository. | Record and publish the video, then submit through Superteam. |
+
+## Continuation audit from `c749120`
+
+The preceding table describes the verified December 10 release. This section tracks the incremental work against the original master prompt.
+
+| Requirement or gap | Status | Current work and acceptance boundary |
+| --- | --- | --- |
+| P0 settlement uncertainty and restart recovery | In Progress | Journal the signed signature before broadcast. Require finalized status and matching on-chain reasoning, preserve older receipts, and reconcile from the monitor or a retry. Verify P0 paths with focused tests and a new Devnet proof. |
+| P0 scheduler heartbeat and dashboard accuracy | In Progress | Persist Cron start and completion, count due configurations, isolate failures, and decouple the latest evidence run from the run-status filter. A real timer-triggered production run was still unobserved at the prior release. |
+| P0 evidence and signed action boundaries | In Progress | Persist evaluation time for new evidence and retain independent wallet-signature and human-review authorization. The live reviewer allowlist requires the owner's choice of authorized reviewer. |
+| P1 notification lifecycle | In Progress | Add a signed wallet inbox, read history, per-wallet market preference, UTC-day coalescing, and in-app market, failure, settlement and verifier alerts. Provider delivery requires user-authorized recipients and service credentials. |
+| P1 historical replay | In Progress | Replay exact archived comparisons and original freshness where recorded. OHLCV continues to provide historical close analysis. Historical security or holder snapshots are unavailable outside persisted observations. |
+| P1 credits and reliability | In Progress | Store 429 cooldown across instances and show daily endpoint attempts and configured application limits. The existing authenticated response confirmed quota and balance. Key expiry and WebSocket entitlement still lack account evidence. |
+| P1 WebSocket deployment | Blocked | The current Vercel Hobby functions cannot act as a persistent WebSocket subscriber. REST polling is active. No new hosting or subscription was authorized. |
+| Optional visual and performance work | Partially Implemented | Desktop and mobile had real prior smoke tests. A separate dark theme, percentile profiling and compatible remediation for remaining upstream advisories need further verification. |
+| Submission and video publication | Partially Implemented | Guided demo, receipts, script and release brief are ready. Public upload and Superteam submission are external actions requiring the owner. |
+
+Baseline rerun recorded 952 passing web tests, 7 skipped, zero failures, clean lint and clean type checking. No production release was changed during the audit.

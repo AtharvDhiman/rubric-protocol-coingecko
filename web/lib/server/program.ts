@@ -15,6 +15,7 @@ import "server-only";
 
 import fs from "node:fs";
 import path from "node:path";
+import bs58 from "bs58";
 import { AnchorProvider, Program, BN, type Idl } from "@anchor-lang/core";
 import {
   Connection,
@@ -180,7 +181,7 @@ interface RawTaskAccount {
   bountyAmount: { toString(): string };
   deadline: { toString(): string };
   state: Record<string, unknown>;
-  verdict: { approved: boolean; confidence: number; reasoningHash: number[] } | null;
+  verdict: { approved: boolean; confidence: number; reasoningHash: number[]; decidedAt: { toString(): string } } | null;
 }
 
 /** Anchor's `program.account` namespace is keyed by account name at runtime. */
@@ -255,6 +256,7 @@ export interface OnChainTask {
   approved: boolean | null;
   confidence: number | null;
   reasoningHashHex: string | null;
+  decidedAt: number | null;
 }
 
 function bytesToHex(bytes: number[] | Uint8Array): string {
@@ -307,6 +309,7 @@ export async function fetchTask(
     approved: account.verdict ? account.verdict.approved : null,
     confidence: account.verdict ? account.verdict.confidence : null,
     reasoningHashHex: account.verdict ? bytesToHex(account.verdict.reasoningHash) : null,
+    decidedAt: account.verdict ? Number(account.verdict.decidedAt.toString()) : null,
   };
 }
 
@@ -372,6 +375,7 @@ export async function sendVerdict(params: {
   approved: boolean;
   confidence: number;
   reasoningHash: Uint8Array;
+  beforeBroadcast: (attempt: { signature: string; lastValidBlockHeight: number }) => Promise<unknown>;
 }): Promise<string> {
   const config = await fetchConfig();
 
@@ -391,7 +395,7 @@ export async function sendVerdict(params: {
   const task = taskPda(params.creator, params.taskId);
   const verifier = signer.publicKey;
 
-  return await program.methods
+  const tx = await program.methods
     .submitVerdict(
       params.approved,
       params.confidence,
@@ -421,7 +425,20 @@ export async function sendVerdict(params: {
         config.feeDestination,
       ])
     )
-    .rpc({ commitment: "finalized", preflightCommitment: "confirmed", skipPreflight: false });
+    .transaction();
+  const connection = program.provider.connection;
+  const block = await connection.getLatestBlockhash("confirmed");
+  tx.feePayer = signer.publicKey;
+  tx.recentBlockhash = block.blockhash;
+  tx.sign(signer);
+  if (!tx.signature) throw new Error("The verdict transaction was not signed.");
+  const signature = bs58.encode(tx.signature);
+  await params.beforeBroadcast({ signature, lastValidBlockHeight: block.lastValidBlockHeight });
+  const sent = await connection.sendRawTransaction(tx.serialize(), { preflightCommitment: "confirmed", skipPreflight: false });
+  if (sent !== signature) throw new Error("The RPC returned an unexpected verdict signature.");
+  const confirmation = await connection.confirmTransaction({ ...block, signature }, "finalized");
+  if (confirmation.value.err) throw new Error("The verdict transaction failed on-chain.");
+  return signature;
 }
 
 /**
