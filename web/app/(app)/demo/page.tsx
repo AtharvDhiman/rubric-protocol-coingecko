@@ -6,8 +6,8 @@ export const metadata = { title: "Guided demo · Rubric" };
 const mint = "8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump";
 const checks = evaluateMarketClauses([`COINGECKO_TOKEN:${mint} POLICY_V1 volume24hUsd >= 10000 USD`], []);
 const proofs = {
-  payout: "/task/cmxh4qfg7000008ie0jct1bdj",
-  refund: "/task/cmxh4r2c7000108ieb4qv8n1c",
+  payout: "/task/cmxhqmwb1000008jynbf66egz",
+  refund: "/task/cmxhquef1000008lc9mgq5mkq",
   agent: "/task/cmxhm6q27000008l7bs9kdnbx",
 };
 export default function JudgeDemo() {
@@ -31,7 +31,7 @@ export default function JudgeDemo() {
     <MarketAssistant />
     <section className="app-card">
       <h2>Review a payout and a refund</h2>
-      <p>Replay genuine Devnet receipts. The same long-tail mint passed a $10,000 sealed volume floor and failed a $20,000 floor.</p>
+      <p>Replay finalized Version 1 Devnet receipts. WOJAK passed a $1,000 volume floor and failed a $100 million floor. Both receipts show the exact comparison and its evidence hash.</p>
       <ul><li><Link href={proofs.payout}>Approved · 0.98 test USDC reached the worker</Link></li>
         <li><Link href={proofs.refund}>Rejected · 1.00 test USDC returned to the poster</Link></li></ul>
     </section>

@@ -1,14 +1,18 @@
 # Implementation status
 
-| Feature | Status | Baseline or next verification |
-| --- | --- | --- |
-| Solana Devnet escrow, program access controls and existing receipts | Already Implemented | Verify payout and refund records after deployment. |
-| CoinGecko research, 30-day OHLCV and top holders | Already Implemented | Live token research responds successfully. |
-| Scheduled verifier health and submission recovery | Already Implemented | Production Cron and a finalized background settlement verified before this release. |
-| Independent judge and market auditor | Already Implemented | Existing receipt exposes both reviews. |
-| Deterministic policy, freshness, provenance and evidence export | In Progress | Require an enforceable sealed format and exact decimal comparison before settlement. |
-| Autonomous market discovery, durable jobs and watchlists | Pending | Replace browser-only scheduling with bounded Postgres work. |
-| Explainable risk and activity ledger | Pending | Store source-linked observations and report measured counters. |
-| Natural language research and judge demo | Pending | Provide read-only tools and explicit signed state changes. |
-| P1 replay, notifications, API controls and streaming | Pending | Verify P0 first. |
-| Provider account credits, current quota and expiration | Blocked | Runtime key is sensitive. Inspect supported account fields through a protected check. |
+| Feature | Status | Implementation and verification | Scope or limitation |
+| --- | --- | --- | --- |
+| Solana Devnet escrow and original receipts | Already Implemented | The existing Anchor deployment accepted new payout and refund verdicts. The public log retains the historical proofs. | Settlement uses the configured verifier trust model. |
+| CoinGecko token research and signed watchlists | Tested | `web/app/api/research` and `web/app/api/scout/command`. A live test saved a two-day watchlist, rejected a replayed signature, verified pause and resume, and read the saved evidence. | Up to four watched mints per wallet. |
+| Autonomous discovery and job recovery | Tested | `web/lib/server/market-orchestrator.ts`, Postgres migration and `/api/cron/scout`. Vercel invoked the production Cron handler on demand. Its daily job wrote a completed record. Tests cover contention, a duplicate slot, worker restart and provider failure. | Vercel Hobby allows one scheduled window per day. Each invocation picks up to three due configurations. |
+| New and trending pools, saved filters and risk | Tested | `market-pools.ts`, `market-scout.ts` and Market Scout. The signed runs saved risk factors from live CoinGecko and independent Solana RPC data. | Bounded enrichment covers four discovery candidates and up to four watched mints per run. Unavailable indicators reduce coverage. |
+| Deterministic policy and public evidence | Tested | `market-policy.ts`, verification and human-review gates, finalized evidence API. New Devnet payout and refund passed exact-decimal checks and receipt hashes matched. The first live attempt correctly held when a timestamp was missing. | One exact numeric comparison per market clause. Unsupported legacy prose requires resolution. The live reviewer allowlist remains unconfigured. |
+| Natural language and guided demo | Tested | `market-assistant.ts`, `/api/scout/ask` and `/demo`. Playwright ran the live SOL and WOJAK comparison and verified desktop and mobile layouts. | The assistant offers scoped research, history, receipt lookup and unsigned draft links. Wallet-signed configuration happens on Market Scout. |
+| Market dashboard and verdict log | Tested | `/agents` reads real run, snapshot and verdict records and refreshes once a minute while visible. | The dashboard reports recent run success, without measuring continuous uptime. |
+| Historical backtesting and replay | Tested | `/replay`, closed UTC candles and deterministic close-threshold crossings. Browser and unit checks verified replay and rejection of future candle intervals. | The replay measures historical closing prices. Holder, authority and intraday escrow history are unavailable. |
+| In-app alerts | Partially Implemented | Snapshot alerts and private signed history cover thin reserves, movement, volume, risk changes and matching tokens. Run failures and the verifier wallet health are visible. | External delivery, acknowledgement and delivery history require a separate integration. |
+| API budget management | Tested | `coingecko-client.ts` centralizes request budgets, meter, cache, single-flight reads, timeout and provider backoff. The project key returned 500 requests per minute and 500,000 monthly credits. | Cache scope is a warm invocation instance. The account endpoint omitted a key expiration date. |
+| Streaming market events | Blocked | Scheduled REST polling and on-demand research operate on the current hosting plan. | A persistent WebSocket worker is required. |
+| UI and performance | Partially Implemented | Existing theme carried through the new pages. Chrome measured both desktop and mobile. | A separate dark theme and sustained-load performance profiling remain pending. |
+| CI and dependency hardening | Tested | GitHub Actions and Vercel Production passed. The release audit has zero critical findings. | 15 high and 17 moderate findings remain in the production dependency audit. |
+| Submission package and video | Partially Implemented | README, evidence, screenshots, deployment notes, judge walkthrough and three-minute script are in the repository. | Record and publish the video, then submit through Superteam. |

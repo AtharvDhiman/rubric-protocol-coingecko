@@ -162,23 +162,23 @@ This repository is the hackathon-specific extension of Rubric. The original Sola
 
 ### How to request a market-backed ruling
 
-Include a Solana token mint in a clause using this exact marker:
+Seal one exact numeric comparison per market clause.
 
-`COINGECKO_TOKEN:<solana-mint-address>`
+`COINGECKO_TOKEN:8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump POLICY_V1 volume24hUsd >= 10000 USD`
 
-Example:
+Supported fields are `volume24hUsd`, `priceUsd`, `marketCapUsd`, `fdvUsd` and `liquidityUsd`. Operators are `>=`, `>`, `<=`, `<` and `=`. Open **Try a long-tail token vs SOL**, select a token, and click **Draft market-backed task** to prefill an editable condition. Seal with a Devnet wallet, then submit as the worker. Verification re-fetches the CoinGecko observation when it evaluates the sealed policy.
 
-`COINGECKO_TOKEN:So11111111111111111111111111111111111111112 Report the token's USD price and 24-hour volume at verification, with the snapshot time and source.`
-
-For a decision driven by live data, open **Try a long-tail token vs SOL**, select the long-tail token, and click **Draft market-backed task**. Edit the prefilled clause to specify a measurable condition before sealing it. For example, `COINGECKO_TOKEN:<mint> CoinGecko must report 24-hour volume of at least 20000 USD at verification time.` Replace `<mint>` with the actual Solana mint. Seal with a Devnet wallet, then submit the token report as the worker. The judge fetches a fresh snapshot at submission time, so the value can differ from the research preview.
-
-Open the decided task and find **Market evidence used in this ruling**. The receipt shows the sealed clause, the clause result, and the exact CoinGecko data the judge received, with its source and retrieval time. The public task API includes the same snapshot in `verdictJson`. The onchain `reasoning_hash` commits to that verdict JSON, including its evidence. Follow the settlement transaction from the task page to Solana Explorer.
+Open the decided task and find **Deterministic policy evidence**. Inspect the comparison, source, freshness and hash. **Verify evidence hash** compares the canonical published verdict with the finalized Solana account’s `reasoning_hash`. **Download evidence JSON** saves the full off-chain receipt. Follow the transaction link to Solana Explorer.
 
 If CoinGecko cannot return the requested snapshot, the attempt stops before calling the judge. The task is held for retry and escrow stays in place. Generic Rubric tasks continue through the existing flow without any CoinGecko call.
 
 ### Live token research
 
 ![Live WOJAK and SOL comparison, with daily prices and holder concentration](docs/screenshots/long-tail-research.jpg)
+
+![Live Market Scout leaderboard with CoinGecko observations and an expanded risk breakdown](docs/screenshots/long-tail-market-scout.jpg)
+
+![Wallet-free guided demo on mobile](docs/screenshots/long-tail-guided-demo.jpg)
 
 ### Verified Long Tail settlement
 
@@ -189,11 +189,9 @@ On 10 Dec 2026, two team-run Devnet tasks checked the same long-tail WOJAK mint 
 | $10,000 | Approved | Worker received 0.98 from a 1.00 bounty | [Task receipt](https://rubric-protocol-coingecko.vercel.app/task/cmxh4qfg7000008ie0jct1bdj) · [Devnet transaction](https://explorer.solana.com/tx/3foK8cZfZjneri7WBHdXceQyhULp7Vb6ejScen1DPvgaFZVhdhdZvR73u3eySrUuxbSXvUASr1s6J8k2Yoi1qbcs?cluster=devnet) |
 | $20,000 | Rejected | Poster received the full 1.00 refund | [Task receipt](https://rubric-protocol-coingecko.vercel.app/task/cmxh4r2c7000108ieb4qv8n1c) · [Devnet transaction](https://explorer.solana.com/tx/roZjGWVbwGWAc3veBvuyeXqtZa7AetT8jU7G6bpHmCCe9TS8kAcp6Sju4KBHT3rGVZ2iuz4GvThNdR4BufcC96Q?cluster=devnet) |
 
-![CoinGecko evidence and the approved escrow receipt](docs/screenshots/long-tail-settlement.jpg)
+The Version 1 follow-up used a $1,000 and a $100 million WOJAK volume floor. The first run paid the worker 0.98 test USDC and the second returned 1.00 test USDC to the poster. Both hashes matched the finalized Solana task accounts. [Version 1 payout](https://rubric-protocol-coingecko.vercel.app/task/cmxhqmwb1000008jynbf66egz) · [Version 1 refund](https://rubric-protocol-coingecko.vercel.app/task/cmxhquef1000008lc9mgq5mkq)
 
-![CoinGecko evidence and the full refund receipt](docs/screenshots/long-tail-refund.jpg)
-
-![Approved settlement finalized in Solana Explorer on Devnet](docs/screenshots/long-tail-explorer.jpg)
+![Two agent reviews and exact decimal policy evidence for a finalized Devnet payout](docs/screenshots/long-tail-deterministic-proof.jpg)
 
 To reproduce a case from `web/`, set `APP_URL` to the hackathon deployment, `MARKET_MINT` to `8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump`, and `MARKET_VOLUME_FLOOR_USD` to a whole dollar threshold. Set `SIGNER_KEYPAIR_PATH` and `WORKER_KEYPAIR_PATH` to your own separate funded Devnet wallets. Run `npx tsx scripts/prove-deployment.mjs`. The script seals one 1 USDC test bounty and checks the live verdict, worker balance, and on-chain reasoning hash.
 
