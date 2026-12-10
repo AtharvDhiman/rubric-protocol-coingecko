@@ -56,59 +56,63 @@ export default function MyWorkPage() {
 
   return (
     <article>
-      <h1 className="page-title">My work</h1>
-      <p className="page-lede">
-        Matters posted by the connected wallet.
-      </p>
-      <hr className="rule" style={{ marginTop: 24 }} />
+      <header className="app-intro">
+        <h1 className="page-title">My work</h1>
+        <p className="page-lede">Matters posted by the connected wallet.</p>
+      </header>
 
-      {!connected && (
-        <p style={{ fontSize: 15, color: "var(--text-muted)", marginTop: 32 }}>
-          Connect a wallet to see your matters.
-        </p>
-      )}
+      <section className="app-card app-ledger app-ledger--work" aria-label="Your matters">
+        {!connected && (
+          <p className="app-small-note">
+            Connect a wallet to see your matters.
+          </p>
+        )}
 
-      {connected && failed && (
-        <p style={{ fontSize: 15, color: "var(--text-muted)", marginTop: 32 }}>
-          The record store is unavailable. The chain is unaffected.
-        </p>
-      )}
+        {connected && failed && (
+          <p className="app-small-note">
+            The record store is unavailable. The chain is unaffected.
+          </p>
+        )}
 
-      {connected && !failed && rows === null && (
-        <p style={{ fontSize: 15, color: "var(--text-muted)", marginTop: 32 }}>
-          Loading…
-        </p>
-      )}
+        {connected && !failed && rows === null && (
+          <p className="app-small-note" role="status">
+            Loading…
+          </p>
+        )}
 
-      {connected && rows !== null && mine.length === 0 && (
-        <p style={{ fontSize: 15, color: "var(--text-muted)", marginTop: 32 }}>
-          Nothing yet.{" "}
-          <Link href="/create" style={{ color: "var(--accent)" }}>
-            Draft a rubric
-          </Link>
-          .
-        </p>
-      )}
+        {connected && rows !== null && mine.length === 0 && (
+          <p className="app-small-note">
+            Nothing yet.{" "}
+            <Link href="/create" style={{ color: "var(--accent)" }}>
+              Draft a rubric
+            </Link>
+            .
+          </p>
+        )}
 
-      <div style={{ marginTop: 24 }}>
+        {mine.length > 0 && (
+          <div className="label app-ledger-head">
+            <span>Nº</span><span>MATTER</span><span>BOUNTY</span><span>STATUS</span>
+          </div>
+        )}
         {mine.map((row) => (
           <Link key={row.id} href={`/task/${row.id}`} className="record-row">
             <span
               className="data"
-              style={{ width: 56, flex: "0 0 56px", color: "var(--accent)", fontSize: 13 }}
+              style={{ color: "var(--accent)" }}
             >
               {formatRecordNumber(row.onchainTaskId)}
             </span>
-            <span style={{ flex: 1, fontSize: 15, fontWeight: 500 }}>{row.title}</span>
-            <span className="data" style={{ fontSize: 13 }}>
+            <span>{row.title}</span>
+            <span className="data" data-label="Bounty (USDC)">
               {formatUsdc(row.bountyAmount)}
             </span>
-            <span style={{ width: 120, flex: "0 0 120px", textAlign: "right" }}>
+            <span data-label="Status">
               <Stamp variant={stampForState(row.state, row.ruledRefund)} small />
             </span>
           </Link>
         ))}
-      </div>
+      </section>
 
       <MetaRow footnote="Your wallet is your identity here." record="RECORD · MY WORK" />
     </article>

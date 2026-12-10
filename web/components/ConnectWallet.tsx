@@ -1,11 +1,5 @@
 "use client";
 
-/**
- * The wallet chip, styled to the design system rather than to wallet-adapter's
- * defaults: 1px border, 2px radius, mono text, truncated address and USDC
- * balance. The picker is a plain square modal - no backdrop blur, no rounding.
- */
-
 import { useCallback, useEffect, useState } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import type { WalletName } from "@solana/wallet-adapter-base";
@@ -76,7 +70,7 @@ export function ConnectWallet() {
         type="button"
         onClick={() => void disconnect()}
         title="Disconnect"
-        style={chipStyle}
+        className="btn app-wallet"
       >
         <span className="data" style={{ fontSize: 12 }}>
           {truncateAddress(publicKey.toBase58())}
@@ -97,7 +91,9 @@ export function ConnectWallet() {
         type="button"
         onClick={() => setPickerOpen(true)}
         disabled={connecting}
-        style={chipStyle}
+        className="btn btn-primary app-wallet"
+        aria-haspopup="dialog"
+        aria-expanded={pickerOpen}
       >
         <span style={{ fontFamily: "var(--font-sans)", fontSize: 14 }}>
           {connecting ? "Connecting…" : "Connect wallet"}
@@ -110,25 +106,11 @@ export function ConnectWallet() {
           aria-modal="true"
           aria-label="Choose a wallet"
           onClick={() => setPickerOpen(false)}
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "var(--overlay)",
-            display: "grid",
-            placeItems: "center",
-            zIndex: 100,
-          }}
+          className="app-wallet-overlay"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{
-              background: "var(--surface)",
-              border: "1px solid var(--border-strong)",
-              borderRadius: 0,
-              padding: 24,
-              width: 360,
-              maxWidth: "calc(100vw - 32px)",
-            }}
+            className="app-card app-wallet-dialog"
           >
             <p className="label" style={{ margin: "0 0 16px" }}>
               Choose a wallet
@@ -175,15 +157,3 @@ export function ConnectWallet() {
     </>
   );
 }
-
-const chipStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: 10,
-  border: "1px solid var(--rule-strong)",
-  borderRadius: 2,
-  padding: "8px 12px",
-  background: "transparent",
-  color: "var(--text)",
-  cursor: "pointer",
-};

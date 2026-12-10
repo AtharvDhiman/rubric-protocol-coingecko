@@ -274,15 +274,7 @@ function CreateForm({ marketMint }: { marketMint: string }) {
   return (
     <article>
       {/* ---------------- HEADER ---------------- */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-end",
-          gap: 24,
-          flexWrap: "wrap",
-        }}
-      >
+      <header className="app-intro app-intro-row">
         <div>
           <h1 className="page-title">Draft a rubric</h1>
           <p className="page-lede">
@@ -290,22 +282,11 @@ function CreateForm({ marketMint }: { marketMint: string }) {
           </p>
         </div>
         <span className="label label-11">DRAFT — NOT YET ON-CHAIN</span>
-      </div>
+      </header>
 
-      <hr className="rule" style={{ marginTop: 24 }} />
-
-      <div
-        className="app-two-col"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1.3fr 1fr",
-          gap: 40,
-          marginTop: 32,
-          alignItems: "start",
-        }}
-      >
+      <div className="app-split app-split--draft">
         {/* ---------------- LEFT ---------------- */}
-        <section>
+        <section className="app-card" aria-label="Rubric terms">
           <label htmlFor="title" className="label" style={{ display: "block" }}>
             TITLE
           </label>
@@ -394,7 +375,7 @@ function CreateForm({ marketMint }: { marketMint: string }) {
         </section>
 
         {/* ---------------- RIGHT ---------------- */}
-        <section style={{ borderLeft: "1px solid var(--border)", paddingLeft: 32 }}>
+        <section className="app-card app-card--tint" aria-label="Escrow funding">
           <label htmlFor="bounty" className="label" style={{ display: "block" }}>
             BOUNTY
           </label>
@@ -532,18 +513,7 @@ function CreateForm({ marketMint }: { marketMint: string }) {
             zIndex: 100,
           }}
         >
-          <div
-            style={{
-              background: "var(--surface)",
-              border: "1px solid var(--border-strong)",
-              borderRadius: 0,
-              padding: 32,
-              width: 640,
-              maxWidth: "100%",
-              maxHeight: "86vh",
-              overflowY: "auto",
-            }}
-          >
+          <div className="app-card app-confirm-panel">
             <div
               style={{
                 display: "flex",

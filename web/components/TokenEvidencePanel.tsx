@@ -22,15 +22,15 @@ export function TokenEvidencePanel({ evidence }: { evidence?: TokenEvidence }) {
 
   return (
     <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", margin: "24px 0" }}>
-      <section style={{ padding: 16, border: "1px solid var(--hairline)" }}>
+      <section className="app-card app-card--tint">
         <h3>Daily closing price</h3>
         {history && first && last ? <>
           <p>{day.format(first.timestamp * 1000)} to {day.format(last.timestamp * 1000)} UTC · {prices.length} daily closes</p>
           {change !== null && <p><strong>{change > 0 ? "+" : ""}{percent.format(change)}%</strong> from first to last close shown</p>}
-          <div aria-hidden="true" style={{ display: "flex", alignItems: "end", gap: 3, height: 112, borderBottom: "1px solid var(--hairline)", margin: "14px 0" }}>
+          <div aria-hidden="true" className="app-chart">
             {chartDays.map(({ timestamp, close }) => (
               <div key={timestamp} title={close === undefined ? "No close returned" : `${day.format(timestamp * 1000)}: ${usd.format(close)}`}
-                style={{ flex: 1, height: close === undefined ? 0 : `${Math.max(1, close / peak * 100)}%`, background: "var(--accent-strong)" }} />
+                style={{ height: close === undefined ? 0 : `${Math.max(1, close / peak * 100)}%` }} />
             ))}
           </div>
           <p>Completed UTC days in the last 30 days, from the most liquid pool in CoinGecko’s OHLCV data.</p>
@@ -46,7 +46,7 @@ export function TokenEvidencePanel({ evidence }: { evidence?: TokenEvidence }) {
           <p>Price data by <a href="https://www.coingecko.com">CoinGecko</a> · <a href={history.sourceUrl}>Token chart</a></p>
         </> : <p>Daily closes unavailable for this token.</p>}
       </section>
-      <section style={{ padding: 16, border: "1px solid var(--hairline)" }}>
+      <section className="app-card app-card--tint">
         <h3>Holder concentration</h3>
         {holders ? <>
           <p><strong>{percent.format(holders.sharePercent)}%</strong> of reported supply across the top {holders.entries.length} addresses returned</p>

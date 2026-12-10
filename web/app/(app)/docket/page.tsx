@@ -122,15 +122,7 @@ export default async function DocketPage({
   return (
     <article>
       {/* ---------------- HEADER ---------------- */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-end",
-          gap: 24,
-          flexWrap: "wrap",
-        }}
-      >
+      <header className="app-intro app-intro-row">
         <div>
           <h1 className="page-title">The docket</h1>
           <p className="page-lede">
@@ -157,7 +149,7 @@ export default async function DocketPage({
           {tasks.length} {tasks.length === 1 ? "MATTER" : "MATTERS"} ·{" "}
           {formatUsdc(postedTotal)} USDC POSTED
         </span>
-      </div>
+      </header>
 
       {tasks.some((task) => isSampleTask(task.id)) && (
         <p
@@ -169,10 +161,7 @@ export default async function DocketPage({
         </p>
       )}
 
-      <hr className="rule" style={{ marginTop: 24 }} />
-
-      {/* ---------------- FILTERS ---------------- */}
-      <nav style={{ display: "flex", gap: 24, margin: "24px 0 8px", flexWrap: "wrap" }}>
+      <nav className="app-filters" aria-label="Filter tasks by category">
         <FilterLink label="All" href="/docket" active={!active} />
         {CATEGORIES.map((c) => (
           <FilterLink
@@ -184,39 +173,16 @@ export default async function DocketPage({
         ))}
       </nav>
 
-      <div
-        className="app-two-col"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 240px",
-          gap: 32,
-          marginTop: 24,
-          alignItems: "start",
-        }}
-      >
+      <div className="app-split app-split--rail">
         {/* ---------------- THE LEDGER ---------------- */}
-        <section>
-          <div
-            className="label docket-head"
-            style={{
-              display: "flex",
-              gap: 16,
-              paddingBottom: 10,
-              borderBottom: "1px solid var(--border-strong)",
-            }}
-          >
-            <span style={{ width: 56, flex: "0 0 56px" }}>Nº</span>
-            <span style={{ flex: 1 }}>MATTER</span>
-            <span style={{ width: 72, flex: "0 0 72px" }}>CLAUSES</span>
-            <span style={{ width: 96, flex: "0 0 96px", textAlign: "right" }}>
-              BOUNTY
-            </span>
-            <span style={{ width: 88, flex: "0 0 88px", textAlign: "right" }}>
-              WINDOW
-            </span>
-            <span style={{ width: 120, flex: "0 0 120px", textAlign: "right" }}>
-              STATUS
-            </span>
+        <section className="app-card app-ledger app-ledger--docket" aria-label="Docket records">
+          <div className="label app-ledger-head">
+            <span>Nº</span>
+            <span>MATTER</span>
+            <span>CLAUSES</span>
+            <span>BOUNTY</span>
+            <span>WINDOW</span>
+            <span>STATUS</span>
           </div>
 
           {!dbReachable && (
@@ -241,58 +207,17 @@ export default async function DocketPage({
               key={task.id}
               href={`/task/${task.id}`}
               className="record-row"
-              style={{ gap: 16 }}
             >
-              <span
-                className="data"
-                style={{
-                  width: 56,
-                  flex: "0 0 56px",
-                  color: "var(--accent)",
-                  fontSize: 13,
-                }}
-              >
+              <span className="data" style={{ color: "var(--accent)" }}>
                 {formatRecordNumber(task.onchainTaskId)}
               </span>
-              <span style={{ flex: 1, fontSize: 15, fontWeight: 500 }}>
-                {task.title}
-              </span>
-              <span
-                className="data"
-                style={{ width: 72, flex: "0 0 72px", fontSize: 13 }}
-              >
-                {task.clauses.length}
-              </span>
-              <span
-                className="data"
-                style={{
-                  width: 96,
-                  flex: "0 0 96px",
-                  textAlign: "right",
-                  fontSize: 13,
-                }}
-              >
-                {formatUsdc(task.bountyAmount)}
-              </span>
-              <span
-                className="data"
-                style={{
-                  width: 88,
-                  flex: "0 0 88px",
-                  textAlign: "right",
-                  fontSize: 13,
-                  color: "var(--text-muted)",
-                }}
-              >
+              <span>{task.title}</span>
+              <span className="data" data-label="Clauses">{task.clauses.length}</span>
+              <span className="data" data-label="Bounty (USDC)">{formatUsdc(task.bountyAmount)}</span>
+              <span className="data" data-label="Window" style={{ color: "var(--text-muted)" }}>
                 {windowLabel(task.deadline, task.state)}
               </span>
-              <span
-                style={{
-                  width: 120,
-                  flex: "0 0 120px",
-                  textAlign: "right",
-                }}
-              >
+              <span data-label="Status">
                 {isSampleTask(task.id) && (
                   <span
                     className="label"
@@ -312,12 +237,7 @@ export default async function DocketPage({
         </section>
 
         {/* ---------------- RIGHT RAIL ---------------- */}
-        <aside
-          style={{
-            borderLeft: "1px solid var(--border)",
-            paddingLeft: 32,
-          }}
-        >
+        <aside className="app-card app-card--tint" aria-label="Docket activity">
           <Figure label="TOTAL IN ESCROW" value={`${formatUsdc(totalEscrow)}`} />
           <Figure label="VERDICTS TODAY" value={String(verdictsToday)} />
           <Figure
@@ -350,13 +270,7 @@ function FilterLink({
     <Link
       href={href}
       aria-current={active ? "true" : undefined}
-      style={{
-        fontSize: 14,
-        textDecoration: "none",
-        color: active ? "var(--text)" : "var(--text-muted)",
-        paddingBottom: 4,
-        borderBottom: active ? "2px solid var(--accent)" : "2px solid transparent",
-      }}
+      className={active ? "btn btn-primary" : "btn"}
     >
       {label}
     </Link>

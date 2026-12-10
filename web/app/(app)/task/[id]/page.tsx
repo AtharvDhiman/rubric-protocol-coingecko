@@ -193,62 +193,37 @@ export default async function TaskPage({
         </div>
       )}
 
-      <p className="label label-11" style={{ margin: 0 }}>
-        MATTER Nº {recordNumber} · {task.category.toUpperCase()} · OPENED{" "}
-        {formatDate(task.createdAt)}
-      </p>
-
-<h1 className="page-title" style={{ margin: "12px 0 0" }}>
-        {task.title}
-      </h1>
-
-      <div
-        style={{
-          display: "flex",
-          gap: 24,
-          flexWrap: "wrap",
-          margin: "16px 0 24px",
-        }}
-      >
-        <span className="label">
-          POSTED BY{" "}
-          <span className="data" style={{ color: "var(--text)" }}>
-            {truncateAddress(task.creatorAddress)}
+      <header className="app-intro">
+        <p className="label label-11" style={{ margin: 0 }}>
+          MATTER Nº {recordNumber} · {task.category.toUpperCase()} · OPENED {formatDate(task.createdAt)}
+        </p>
+        <h1 className="page-title">{task.title}</h1>
+        <div className="app-task-meta">
+          <span className="label">
+            POSTED BY{" "}
+            <span className="data">{truncateAddress(task.creatorAddress)}</span>
           </span>
-        </span>
-        <span className="label">
-          ESCROW{" "}
-          <span className="data" style={{ color: "var(--text)" }}>
-            {formatUsdc(task.bountyAmount)} USDC
+          <span className="label">
+            ESCROW{" "}
+            <span className="data">{formatUsdc(task.bountyAmount)} USDC</span>
           </span>
-        </span>
-        <span className="label">
-          {decided && !reclaimedNoRuling && task.decidedAt && task.submittedAt
-            ? `VERDICT IN ${Math.max(
-                1,
-                Math.round(
-                  (task.decidedAt.getTime() - task.submittedAt.getTime()) / 1000
-                )
-              )}s`
-            : `WINDOW CLOSES ${formatDate(task.deadline)}`}
-        </span>
-      </div>
-
-      <hr className="rule" />
+          <span className="label">
+            {decided && !reclaimedNoRuling && task.decidedAt && task.submittedAt
+              ? `VERDICT IN ${Math.max(
+                  1,
+                  Math.round(
+                    (task.decidedAt.getTime() - task.submittedAt.getTime()) / 1000
+                  )
+                )}s`
+              : `WINDOW CLOSES ${formatDate(task.deadline)}`}
+          </span>
+        </div>
+      </header>
 
       {/* ---------------- TWO COLUMNS ---------------- */}
-      <div
-        className="app-two-col"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-          gap: 40,
-          marginTop: 32,
-          alignItems: "start",
-        }}
-      >
+      <div className="app-split app-split--task">
         {/* ---- LEFT: the sealed rubric ---- */}
-        <section>
+        <section className="app-card" aria-label="Sealed rubric">
           <div
             style={{
               display: "flex",
@@ -316,13 +291,7 @@ export default async function TaskPage({
         </section>
 
         {/* ---- RIGHT: submission and verdict ---- */}
-        <section
-          style={{
-            borderLeft: "1px solid var(--border)",
-            paddingLeft: 40,
-            minWidth: 0,
-          }}
-        >
+        <section className="app-card" aria-label="Submission and verdict">
           <h2 className="label" style={{ fontSize: 10, marginBottom: 12 }}>
             SUBMISSION
           </h2>
@@ -558,27 +527,12 @@ export default async function TaskPage({
 
               {/* ---- The receipt ---- */}
               {decided && (
-                <div
-                  style={{
-                    marginTop: 28,
-                    background: "var(--raised)",
-                    border: "1px solid var(--border-strong)",
-                    borderLeft: `2px solid ${
-                      settled ? "var(--positive)" : "var(--negative)"
-                    }`,
-                    borderRadius: 2,
-                    padding: "16px 20px",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "flex-start",
-                    gap: 24,
-                  }}
-                >
+                <div className="app-receipt" data-result={settled ? "payout" : "refund"}>
                   <div>
                     <div
                       className="label"
                       style={{
-                        color: settled ? "var(--positive)" : "var(--negative)",
+                        color: "inherit",
                       }}
                     >
                       {settled ? "RELEASED FROM ESCROW" : "RETURNED TO POSTER"}
@@ -607,8 +561,7 @@ export default async function TaskPage({
                     </div>
                   </div>
                   <div
-                    className="data"
-                    style={{ fontSize: 22, fontWeight: 600, whiteSpace: "nowrap" }}
+                    className="data app-receipt-amount"
                   >
                     {formatUsdc(task.bountyAmount)} USDC
                   </div>
@@ -637,7 +590,7 @@ export default async function TaskPage({
 
 function Empty({ heading, body }: { heading: string; body: string }) {
   return (
-    <article>
+    <article className="app-intro">
       <h1 className="page-title">{heading}</h1>
       <p style={{ fontSize: 15, color: "var(--text-muted)", marginTop: 12 }}>
         {body}{" "}

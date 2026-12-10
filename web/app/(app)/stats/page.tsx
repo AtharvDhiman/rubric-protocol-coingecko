@@ -146,12 +146,7 @@ function TestNetworkNotice({ notice }: { notice: NonNullable<TractionView["notic
   return (
     <section
       aria-labelledby="test-network"
-      style={{
-        border: "1px solid var(--border-strong)",
-        background: "var(--surface)",
-        padding: "20px 24px",
-        marginTop: 24,
-      }}
+      className="app-card app-card--tint"
     >
       <h2 id="test-network" className="label label-11" style={{ color: "var(--warning)" }}>
         {notice.heading}
@@ -170,7 +165,7 @@ function TestNetworkNotice({ notice }: { notice: NonNullable<TractionView["notic
 function Unavailable({ reason }: { reason: "chain" | "team-wallets" }) {
   const misconfigured = reason === "team-wallets";
   return (
-    <section aria-labelledby="unavailable" style={{ marginTop: 32 }}>
+    <section aria-labelledby="unavailable" className="app-card">
       <h2 id="unavailable" className="label label-11" style={{ color: misconfigured ? "var(--warning)" : "var(--text)" }}>
         {misconfigured ? "THE LIST OF TEAM WALLETS IS INVALID" : "THE CHAIN COULD NOT BE READ JUST NOW"}
       </h2>
@@ -200,10 +195,12 @@ export default async function StatsPage() {
 
   return (
     <article>
-      <h1 className="page-title">Stats</h1>
-      <p className="page-lede">
-        Read from the chain, not from our database. Anyone can recompute every figure on this page.
-      </p>
+      <header className="app-intro">
+        <h1 className="page-title">Stats</h1>
+        <p className="page-lede">
+          On-chain activity anyone can verify and recompute.
+        </p>
+      </header>
 
       {view === null ? (
         <Unavailable reason={failure} />
@@ -218,22 +215,9 @@ export default async function StatsPage() {
             </p>
           )}
 
-          <hr className="rule" style={{ marginTop: 24 }} />
-
-          <div
-            className="app-two-col"
-            style={{
-              display: "grid",
-              gridTemplateColumns: "minmax(0, 1fr) 280px",
-              gap: 32,
-              marginTop: 24,
-              alignItems: "start",
-            }}
-          >
-            {/* minmax(0, 1fr), not the implicit auto track: an auto track grows to the widest table and
-                pushes the whole column off a phone screen. */}
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 48, minWidth: 0 }}>
-              <section aria-labelledby="headline">
+          <div className="app-split app-split--rail app-card-block">
+            <div className="app-stack">
+              <section aria-labelledby="headline" className="app-card">
                 <SectionHead
                   id="headline"
                   title="HEADLINE"
@@ -243,7 +227,7 @@ export default async function StatsPage() {
                 <LedgerTable labelledBy="headline" rows={view.headline} />
               </section>
 
-              <section aria-labelledby="set-aside">
+              <section aria-labelledby="set-aside" className="app-card">
                 <SectionHead
                   id="set-aside"
                   title="SET ASIDE, SHOWN SO NOTHING IS HIDDEN"
@@ -252,7 +236,7 @@ export default async function StatsPage() {
                 <LedgerTable labelledBy="set-aside" rows={view.setAside} />
               </section>
 
-              <section aria-labelledby="team">
+              <section aria-labelledby="team" className="app-card">
                 <SectionHead
                   id="team"
                   title="SET ASIDE: TEAM-CONTROLLED WALLETS"
@@ -285,7 +269,7 @@ export default async function StatsPage() {
                 )}
               </section>
 
-              <section aria-labelledby="weekly">
+              <section aria-labelledby="weekly" className="app-card">
                 <SectionHead
                   id="weekly"
                   title="SETTLED PER WEEK"
@@ -300,7 +284,7 @@ export default async function StatsPage() {
                 )}
               </section>
 
-              <section aria-labelledby="caveats">
+              <section aria-labelledby="caveats" className="app-card">
                 <SectionHead id="caveats" title="READ THIS BEFORE QUOTING ANY OF IT" />
                 <ul style={{ margin: 0, padding: "0 0 0 18px", display: "grid", gap: 10, maxWidth: "70ch" }}>
                   {view.caveats.map((caveat) => (
@@ -311,7 +295,7 @@ export default async function StatsPage() {
                 </ul>
               </section>
 
-              <section aria-labelledby="verify">
+              <section aria-labelledby="verify" className="app-card">
                 <SectionHead id="verify" title="CHECK IT YOURSELF" />
                 <ul style={{ margin: 0, padding: "0 0 0 18px", display: "grid", gap: 10, maxWidth: "70ch" }}>
                   {view.verify.map((line) => (
@@ -341,7 +325,7 @@ export default async function StatsPage() {
             {/* ---------------- RIGHT RAIL: where the numbers came from ---------------- */}
             <aside
               aria-labelledby="provenance"
-              style={{ borderLeft: "1px solid var(--border)", paddingLeft: 32, minWidth: 0 }}
+              className="app-card app-card--tint"
             >
               <SectionHead id="provenance" title="WHERE THESE CAME FROM" />
               <dl style={{ margin: 0 }}>

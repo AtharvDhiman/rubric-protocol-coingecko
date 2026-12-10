@@ -76,32 +76,21 @@ export default async function ReviewQueuePage() {
 
   return (
     <article>
-      <h1 className="page-title">Review queue</h1>
-      <p className="page-lede">
-        Held matters, most urgent first. Nothing here has been decided. A reviewer rules on a
-        matter from its own page.
-      </p>
-      <p className="page-lede" style={{ marginTop: 8 }}>
-        The date is when the poster can reclaim the bounty. After it, a held matter can be
-        refunded whatever the merit of the work, so it is the date a reviewer is racing.
-      </p>
-      <hr className="rule" style={{ marginTop: 24 }} />
+      <header className="app-intro">
+        <h1 className="page-title">Review queue</h1>
+        <p className="page-lede">
+          Held matters, most urgent first. Nothing here has been decided. A reviewer rules on a
+          matter from its own page.
+        </p>
+        <p className="page-lede" style={{ marginTop: 8 }}>
+          The date is when the poster can reclaim the bounty. After it, a held matter can be
+          refunded whatever the merit of the work, so it is the date a reviewer is racing.
+        </p>
+      </header>
 
-      <section style={{ marginTop: 24 }}>
-        <div
-          className="label"
-          style={{
-            display: "flex",
-            gap: 16,
-            paddingBottom: 10,
-            borderBottom: "1px solid var(--border-strong)",
-          }}
-        >
-          <span style={{ width: 56, flex: "0 0 56px" }}>Nº</span>
-          <span style={{ flex: 1 }}>MATTER</span>
-          <span style={{ width: 112, flex: "0 0 112px" }}>HELD BECAUSE</span>
-          <span style={{ width: 88, flex: "0 0 88px", textAlign: "right" }}>BOUNTY</span>
-          <span style={{ width: 128, flex: "0 0 128px", textAlign: "right" }}>RECLAIMABLE</span>
+      <section className="app-card app-ledger app-ledger--review" aria-label="Held matters">
+        <div className="label app-ledger-head">
+          <span>Nº</span><span>MATTER</span><span>HELD BECAUSE</span><span>BOUNTY</span><span>RECLAIMABLE</span>
         </div>
 
         {!dbReachable && (
@@ -123,12 +112,11 @@ export default async function ReviewQueuePage() {
               key={task.id}
               href={`/task/${task.id}`}
               className="record-row"
-              style={{ gap: 16 }}
             >
-              <span className="data" style={{ width: 56, flex: "0 0 56px", color: "var(--accent)", fontSize: 13 }}>
+              <span className="data" style={{ color: "var(--accent)" }}>
                 {formatRecordNumber(task.onchainTaskId)}
               </span>
-              <span style={{ flex: 1, fontSize: 15, fontWeight: 500 }}>
+              <span>
                 {task.title}
                 {isSampleTask(task.id) && (
                   <span className="label" style={{ color: "var(--warning)", marginLeft: 8 }}>
@@ -138,19 +126,16 @@ export default async function ReviewQueuePage() {
               </span>
               {/* Operational: nothing was ruled on (an outage on our side). Judgement:
                   the judge looked and could not settle it. They need different people. */}
-              <span className="label" style={{ width: 112, flex: "0 0 112px" }}>
+              <span className="label" data-label="Held because">
                 {isOperationalHold(task.heldReason) ? "OUTAGE" : "JUDGE UNSURE"}
               </span>
-              <span className="data" style={{ width: 88, flex: "0 0 88px", textAlign: "right", fontSize: 13 }}>
+              <span className="data" data-label="Bounty (USDC)">
                 {formatUsdc(task.bountyAmount)}
               </span>
               <span
                 className="data"
+                data-label="Reclaimable"
                 style={{
-                  width: 128,
-                  flex: "0 0 128px",
-                  textAlign: "right",
-                  fontSize: 13,
                   color: now.getTime() > opens.getTime() ? "var(--negative)" : "var(--text-muted)",
                 }}
               >

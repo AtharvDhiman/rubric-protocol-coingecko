@@ -3,6 +3,7 @@ import { AppearMotion } from "@/components/AppearMotion";
 import { ShaderField } from "@/components/rig/ShaderField";
 import { Archivo, Martian_Mono } from "next/font/google";
 import "./globals.css";
+import "./app-theme.css";
 
 /**
  * Two families, each with a jurisdiction.

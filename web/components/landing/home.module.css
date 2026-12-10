@@ -1,11 +1,11 @@
 .page {
-  --home-ink: #221a34;
-  --home-muted: #56486f;
-  --home-paper: #fffcf5;
-  --home-line: #d9cfe9;
-  --home-plum: #392256;
-  --home-mint: #deebbe;
-  --home-peach: #f3ddd3;
+  --home-ink: var(--rubric-ink);
+  --home-muted: var(--rubric-muted);
+  --home-paper: var(--rubric-paper);
+  --home-line: var(--rubric-line);
+  --home-plum: var(--rubric-plum);
+  --home-mint: var(--rubric-mint);
+  --home-peach: var(--rubric-peach);
   min-height: 100vh;
   background: var(--home-paper);
   color: var(--home-ink);
@@ -57,7 +57,7 @@
   white-space: nowrap;
 }
 
-.hero { background: #e8ddfa; }
+.hero { background: var(--rubric-lavender); }
 
 .heroLayout {
   display: grid;

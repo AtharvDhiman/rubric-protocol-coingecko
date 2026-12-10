@@ -38,7 +38,6 @@ const watchKey = "rubric-research-watchlist";
 const mintPattern = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumSignificantDigits: 8 });
 const money = (value: number | null) => value === null ? "Unavailable" : usd.format(value);
-const button = { border: "1px solid var(--input-rule)", padding: "6px 12px" };
 
 function readWatchlist() {
   try { return localStorage.getItem(watchKey) ?? "[]"; }
@@ -174,58 +173,67 @@ export default function ResearchPage() {
   }
 
   return (
-    <section style={{ maxWidth: 960, margin: "0 auto", overflowWrap: "anywhere" }}>
-      <p className="label">CoinGecko / Solana</p>
-      <h1 style={{ fontSize: 38 }}>Token due diligence</h1>
-      <p>Compare up to five Solana token mints and inspect the pools behind the reported liquidity.</p>
-      <form onSubmit={event => {
-        event.preventDefault();
-        void research([...new Set(input.trim().split(/[\s,]+/).filter(Boolean))]);
-      }} style={{ display: "grid", gap: 8, margin: "20px 0" }}>
-        <label htmlFor="mint">Solana mint addresses (separate with spaces or commas)</label>
-        <textarea id="mint" rows={3} maxLength={300} value={input} onChange={event => setInput(event.target.value)} style={{ border: "1px solid var(--input-rule)", padding: 12 }} required />
-        <div><button type="submit" disabled={busy} style={button}>{busy ? "Fetching data..." : "Analyze mints"}</button></div>
-      </form>
-      <button type="button" style={button} disabled={busy} onClick={() => {
-        setInput(DEMO_MINTS.join(", "));
-        void research(DEMO_MINTS);
-      }}>Try a long-tail token vs SOL</button>
-      <fieldset style={{ margin: "22px 0", padding: 12, display: "grid", gap: 10, border: "1px solid var(--hairline)" }}>
-      <legend>Screening policy</legend>
-      <label>Minimum reported reserve (USD){" "}
-        <input type="number" min="0" value={minimum} onChange={event => setMinimum(event.target.value)} style={{ border: "1px solid var(--input-rule)", padding: 4 }} />
-      </label>
-      <label>Minimum 24h volume (USD){" "}
-        <input type="number" min="0" value={volume} onChange={event => setVolume(event.target.value)} style={{ border: "1px solid var(--input-rule)", padding: 4 }} />
-      </label>
-      <label><input type="checkbox" checked={requireRevokedAuthorities} onChange={event => setRequireRevokedAuthorities(event.target.checked)} /> Require revoked mint and freeze authorities</label>
-      </fieldset>
-      <section style={{ margin: "22px 0" }}>
-        <h2>Watchlist</h2>
-        <p>Saved in this browser. Refresh to look up the latest snapshots.</p>
-        {watchlist.length > 0 && <>
-          <ul>{watchlist.map(mint => <li key={mint}><code>{mint}</code>{" "}
-            <button type="button" style={button} aria-label={`Remove ${mint}`} onClick={() => saveWatchlist(watchlist.filter(item => item !== mint))}>Remove</button>
-          </li>)}</ul>
-          <button type="button" style={button} disabled={busy} onClick={() => void research(watchlist)}>Refresh watchlist</button>
-        </>}
-      </section>
-      {errors.length > 0 && <ul role="alert">{errors.map(error => <li key={error}>{error}</li>)}</ul>}
-      {reports.length > 0 && <p>Market data by <a href="https://www.coingecko.com/en/api/">CoinGecko API</a>.</p>}
-      {reports.length > 1 && <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", textAlign: "left" }}>
-          <caption>Token comparison</caption>
-          <thead><tr>{["Token", "Price", "Reserve", "24h volume", "Reserve check"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{reports.map(({ token }) => <tr key={token.mint}>
-            <th scope="row"><button type="button" style={button} aria-pressed={active?.token.mint === token.mint} onClick={() => { setSelected(token.mint); setNotice(""); }}>{token.symbol ?? token.mint.slice(0, 8)}</button></th>
-            <td>{money(token.priceUsd)}</td><td>{money(token.liquidityUsd)}</td><td>{money(token.volume24hUsd)}</td><td>{reserveCheck(token.liquidityUsd)}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>}
-      {active && <article style={{ marginTop: 24, borderTop: "2px solid var(--border)", paddingTop: 18 }}>
-        <h2>{active.token.name ?? "Token"} {active.token.symbol && `(${active.token.symbol})`}</h2>
-        <code>{active.token.mint}</code>
-        <dl style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12, margin: "16px 0" }}>
+    <article className="app-research-links">
+      <header className="app-intro">
+        <p className="label">CoinGecko / Solana</p>
+        <h1 className="page-title">Token due diligence</h1>
+        <p className="page-lede">Compare up to five Solana token mints and inspect the pools behind the reported liquidity.</p>
+      </header>
+
+      <div className="app-split app-split--draft">
+        <section className="app-card" aria-labelledby="research-mints">
+          <h2 id="research-mints" className="app-card-heading">Compare token mints</h2>
+          <form className="app-research-form" onSubmit={event => {
+            event.preventDefault();
+            void research([...new Set(input.trim().split(/[\s,]+/).filter(Boolean))]);
+          }}>
+            <label htmlFor="mint" className="app-small-note">Solana mint addresses, separated by spaces or commas</label>
+            <textarea id="mint" rows={3} maxLength={300} value={input} onChange={event => setInput(event.target.value)} className="field" required />
+            <div className="app-form-actions">
+              <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Fetching data..." : "Analyze mints"}</button>
+              <button type="button" className="btn" disabled={busy} onClick={() => {
+                setInput(DEMO_MINTS.join(", "));
+                void research(DEMO_MINTS);
+              }}>Try a long-tail token vs SOL</button>
+            </div>
+          </form>
+        </section>
+
+        <section className="app-card app-card--tint" aria-labelledby="screening-policy">
+          <h2 id="screening-policy" className="app-card-heading">Screening policy</h2>
+          <div className="app-policy-fields">
+            <label className="app-small-note">Minimum reported reserve (USD)
+              <input type="number" min="0" className="field" value={minimum} onChange={event => setMinimum(event.target.value)} />
+            </label>
+            <label className="app-small-note">Minimum 24h volume (USD)
+              <input type="number" min="0" className="field" value={volume} onChange={event => setVolume(event.target.value)} />
+            </label>
+          </div>
+          <label className="app-policy-toggle"><input type="checkbox" checked={requireRevokedAuthorities} onChange={event => setRequireRevokedAuthorities(event.target.checked)} /> Require revoked mint and freeze authorities</label>
+        </section>
+      </div>
+
+      {errors.length > 0 && <ul className="app-form-errors" role="alert">{errors.map(error => <li key={error}>{error}</li>)}</ul>}
+      {reports.length > 1 && (
+        <section className="app-card app-card-block" aria-labelledby="comparison-title">
+          <h2 id="comparison-title" className="app-card-heading">Token comparison</h2>
+          <div className="app-research-table" tabIndex={0} role="region" aria-label="Token comparison table">
+            <table aria-labelledby="comparison-title">
+              <thead><tr>{["Token", "Price", "Reserve", "24h volume", "Reserve check"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+              <tbody>{reports.map(({ token }) => <tr key={token.mint}>
+                <th scope="row"><button type="button" className="btn" aria-pressed={active?.token.mint === token.mint} onClick={() => { setSelected(token.mint); setNotice(""); }}>{token.symbol ?? token.mint.slice(0, 8)}</button></th>
+                <td>{money(token.priceUsd)}</td><td>{money(token.liquidityUsd)}</td><td>{money(token.volume24hUsd)}</td><td>{reserveCheck(token.liquidityUsd)}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          <p className="app-small-note">Market data by <a href="https://www.coingecko.com/en/api/">CoinGecko API</a>.</p>
+        </section>
+      )}
+
+      {active && <section className="app-card app-card-block" aria-labelledby="selected-token">
+        <h2 id="selected-token">{active.token.name ?? "Token"} {active.token.symbol && `(${active.token.symbol})`}</h2>
+        <code className="data data--long">{active.token.mint}</code>
+        <dl className="app-metric-grid">
           {[
             ["Price", money(active.token.priceUsd)],
             ["Reported reserve", money(active.token.liquidityUsd)],
@@ -233,38 +241,57 @@ export default function ResearchPage() {
             ["Market cap", money(active.token.marketCapUsd)],
             ["FDV", money(active.token.fdvUsd)],
             ["Top pool 24h change", active.token.priceChange24h === null ? "Unavailable" : `${active.token.priceChange24h.toFixed(2)}%`],
-          ].map(([label, value]) => <div key={label} style={{ borderTop: "1px solid var(--hairline)", paddingTop: 8 }}><dt>{label}</dt><dd><strong>{value}</strong></dd></div>)}
+          ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>
         <TokenEvidencePanel evidence={active.evidence} />
-        <h3>Screening findings</h3>
-        <ul>
-          {checks.map(check => <li key={check.rule} style={{ marginBottom: 8 }}>
-            <strong>{check.rule}</strong> · {check.state} · {check.value}{" "}
-            <a href={check.sourceUrl}>Source</a>
-          </li>)}
-        </ul>
-        {active.authorities
-          ? <p>Authorities read from Solana mainnet at finalized slot {active.authorities.slot.toLocaleString()}.</p>
-          : <p>Solana authority data unavailable. CoinGecko market data is shown independently.</p>}
-        {active.riskFlags.length > 0 && <ul>{active.riskFlags.map(flag => <li key={flag}>{flag}</li>)}</ul>}
-        <h3>Top pools</h3>
-        {active.pools.length ? <ul>{active.pools.map(pool => <li key={pool.address}>
-          <a href={pool.sourceUrl}>{pool.name}</a> · {money(pool.reserveUsd)} reserve · {money(pool.volume24hUsd)} volume (24h)
-        </li>)}</ul> : <p>No pool details supplied by CoinGecko.</p>}
-        <h3>Sources</h3>
-        <ul>{active.sources.map(source => <li key={source.url}><a href={source.url}>{source.label}</a></li>)}</ul>
-        <p>Data by <a href="https://www.coingecko.com/en/api/">CoinGecko API</a>. Fetched at {new Date(active.fetchedAt).toLocaleString()}.</p>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button type="button" style={button} onClick={() => void downloadEvidence(active)}>Download evidence JSON</button>
-          <button type="button" style={button} onClick={() => void copyReport(active)}>Copy source-linked report</button>
-          <button type="button" style={button} disabled={watchlist.includes(active.token.mint) || watchlist.length >= 5} onClick={() => saveWatchlist([...watchlist, active.token.mint])}>
+        <div className="app-research-sources">
+          <section aria-labelledby="screening-findings">
+            <h3 id="screening-findings">Screening findings</h3>
+            <ul>
+              {checks.map(check => <li key={check.rule}>
+                <strong>{check.rule}</strong> · {check.state} · {check.value}{" "}
+                <a href={check.sourceUrl}>Source</a>
+              </li>)}
+            </ul>
+            {active.authorities
+              ? <p className="app-small-note">Authorities read from Solana mainnet at finalized slot {active.authorities.slot.toLocaleString()}.</p>
+              : <p className="app-small-note">Solana authority data unavailable. CoinGecko market data is shown independently.</p>}
+            {active.riskFlags.length > 0 && <ul>{active.riskFlags.map(flag => <li key={flag}>{flag}</li>)}</ul>}
+          </section>
+          <section aria-labelledby="top-pools">
+            <h3 id="top-pools">Top pools</h3>
+            {active.pools.length ? <ul>{active.pools.map(pool => <li key={pool.address}>
+              <a href={pool.sourceUrl}>{pool.name}</a> · {money(pool.reserveUsd)} reserve · {money(pool.volume24hUsd)} volume (24h)
+            </li>)}</ul> : <p>No pool details supplied by CoinGecko.</p>}
+          </section>
+          <section aria-labelledby="research-sources">
+            <h3 id="research-sources">Sources</h3>
+            <ul>{active.sources.map(source => <li key={source.url}><a href={source.url}>{source.label}</a></li>)}</ul>
+            <p className="app-small-note">Data by <a href="https://www.coingecko.com/en/api/">CoinGecko API</a>. Fetched at {new Date(active.fetchedAt).toLocaleString()}.</p>
+          </section>
+        </div>
+        <div className="app-form-actions">
+          <Link className="btn btn-primary" href={`/create?marketMint=${encodeURIComponent(active.token.mint)}`}>Draft market-backed task</Link>
+          <button type="button" className="btn" onClick={() => void downloadEvidence(active)}>Download evidence JSON</button>
+          <button type="button" className="btn" onClick={() => void copyReport(active)}>Copy source-linked report</button>
+          <button type="button" className="btn" disabled={watchlist.includes(active.token.mint) || watchlist.length >= 5} onClick={() => saveWatchlist([...watchlist, active.token.mint])}>
             {watchlist.includes(active.token.mint) ? "Saved" : watchlist.length >= 5 ? "Watchlist full" : "Save to watchlist"}
           </button>
-          <Link style={button} href={`/create?marketMint=${encodeURIComponent(active.token.mint)}`}>Draft market-backed task</Link>
         </div>
-      </article>}
-      {notice && <p role="status">{notice}</p>}
-    </section>
+      </section>}
+
+      <section className="app-card app-card-block" aria-labelledby="watchlist">
+        <h2 id="watchlist" className="app-card-heading">Watchlist</h2>
+        <p className="app-small-note">Saved in this browser. Refresh to look up the latest snapshots.</p>
+        {watchlist.length > 0 && <>
+          <ul>{watchlist.map(mint => <li key={mint}><code>{mint}</code>{" "}
+            <button type="button" className="btn btn-text" aria-label={`Remove ${mint}`} onClick={() => saveWatchlist(watchlist.filter(item => item !== mint))}>Remove</button>
+          </li>)}</ul>
+          <button type="button" className="btn" disabled={busy} onClick={() => void research(watchlist)}>Refresh watchlist</button>
+        </>}
+      </section>
+      {notice && <p role="status" className="app-small-note app-card-block">{notice}</p>}
+    </article>
   );
 }
 
