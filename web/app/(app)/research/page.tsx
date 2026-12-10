@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { TokenEvidencePanel } from "@/components/TokenEvidencePanel";
+import type { TokenEvidence } from "@/lib/research-evidence";
 import { useState, useSyncExternalStore } from "react";
 import { reviewPolicy, type ResearchPolicy } from "@/lib/research-policy";
 
 type Report = {
+  evidence?: TokenEvidence;
   authorities: {
     mintAuthority: string | null;
     freezeAuthority: string | null;
@@ -135,6 +138,8 @@ export default function ResearchPage() {
       `FDV: ${money(token.fdvUsd)}`,
       `Reserve threshold: ${threshold === null ? "Off" : money(threshold)} (${reserveCheck(token.liquidityUsd)})`,
       ...checks.map(check => `${check.rule}: ${check.state} (${check.value}). Source: ${check.sourceUrl}`),
+      ...(report.evidence?.history ? [`Daily closing prices (UTC, USD): ${report.evidence.history.days.map(day => `${new Date(day.timestamp * 1000).toISOString().slice(0, 10)} ${day.closeUsd}`).join(", ")}. Source: ${report.evidence.history.sourceUrl}`] : []),
+      ...(report.evidence?.holders ? [`Supply share across ${report.evidence.holders.entries.length} returned top addresses: ${report.evidence.holders.sharePercent.toFixed(4)}%. Source: ${report.evidence.holders.sourceUrl}`] : []),
       ...riskFlags,
       ...pools.map(pool => `${pool.name}: ${money(pool.reserveUsd)} reserve; ${pool.sourceUrl}`),
       ...sources.map(source => `${source.label}: ${source.url}`),
@@ -229,6 +234,7 @@ export default function ResearchPage() {
             ["Top pool 24h change", active.token.priceChange24h === null ? "Unavailable" : `${active.token.priceChange24h.toFixed(2)}%`],
           ].map(([label, value]) => <div key={label} style={{ borderTop: "1px solid var(--hairline)", paddingTop: 8 }}><dt>{label}</dt><dd><strong>{value}</strong></dd></div>)}
         </dl>
+        <TokenEvidencePanel evidence={active.evidence} />
         <h3>Screening findings</h3>
         <ul>
           {checks.map(check => <li key={check.rule} style={{ marginBottom: 8 }}>
@@ -246,7 +252,7 @@ export default function ResearchPage() {
         </li>)}</ul> : <p>No pool details supplied by CoinGecko.</p>}
         <h3>Sources</h3>
         <ul>{active.sources.map(source => <li key={source.url}><a href={source.url}>{source.label}</a></li>)}</ul>
-        <p>{active.attribution} Fetched at {new Date(active.fetchedAt).toLocaleString()}.</p>
+        <p>Data provided by <a href="https://www.coingecko.com">CoinGecko</a>. Fetched at {new Date(active.fetchedAt).toLocaleString()}.</p>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button type="button" style={button} onClick={() => void downloadEvidence(active)}>Download evidence JSON</button>
           <button type="button" style={button} onClick={() => void copyReport(active)}>Copy source-linked report</button>

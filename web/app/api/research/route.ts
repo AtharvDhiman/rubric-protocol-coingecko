@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { PublicKey } from "@solana/web3.js";
 import { readMintAuthorities } from "@/lib/server/research-mint";
+import { readTokenEvidence } from "@/lib/server/research-evidence";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -87,9 +88,10 @@ export async function GET(request: Request) {
     }
 
     const fetchedAt = new Date().toISOString();
-    const authorities = await mintAccount;
+    const [authorities, evidence] = await Promise.all([mintAccount, readTokenEvidence(mint, key)]);
     return NextResponse.json({
       authorities,
+      evidence,
       token: {
         mint,
         name: attributes.name ?? null,

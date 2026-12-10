@@ -172,15 +172,25 @@ Configure `COINGECKO_API_KEY` in `web/.env.local` and in the deployment host's s
 
 ### What is new for this hackathon
 
+Token reports now include completed daily USD closes from the last 30 days and the combined supply share of up to ten top addresses returned by CoinGecko. Both signals include source links and are included in the evidence JSON. The holder report describes addresses, which can include custodians and pools.
+
 Use **Try a long-tail token vs SOL** in `/research` to pull two live reports. Screening combines CoinGecko 24h market volume and reported reserves with a finalized Solana mainnet read of mint and freeze authority. Each rule links to the relevant source, and an unavailable read is marked unverified. The downloadable evidence JSON contains the observed values, rules, thresholds, sources and timestamps. Hash the decoded `payload` string as UTF-8 and compare it with `sha256` to check file integrity. This is an export checksum and does not attest to the source data on-chain. The independent escrow workflow still requires a wallet to seal a draft.
 
 Token Research at `/research` compares up to five Solana mints using CoinGecko's Onchain API. It includes a custom reserve threshold, per-pool sources, browser-saved watchlists with on-demand refresh, and a copyable report. From a token result, open an editable market-backed escrow draft with the selected mint and evidence clause prefilled.
 
 **Hackathon build (9 Dec 2026):** This copy adds a separate CoinGecko market-evidence adapter, tagged-clause flow, verification-route integration and judge prompt handling. CoinGecko API data is used as evidence in the agent's decision path; Solana remains the escrow and settlement layer. CoinGecko data is attributed in each market snapshot. API reference: [Onchain token data](https://docs.coingecko.com/reference/token-data-contract-address).
 
+### How CoinGecko API is used
+
+Token snapshots supply prices, market cap, trading volume and pool reserves. The token OHLCV endpoint supplies daily closes, and the top holders endpoint supplies the reported shares of supply. Source links appear in each report. CoinGecko credentials are read on the server.
+
+### How Solana is used
+
+The research view reads mint and freeze authorities from finalized Solana mainnet accounts. Market-backed tasks can use those token mints in Rubric criteria, and Solana Devnet handles escrow for signed tasks.
+
 ## Using it
 
-Live at **https://rubric-protocol.vercel.app**. It runs on Solana **devnet**, so
+Live at **https://rubric-protocol-coingecko.vercel.app**. The [Token Research demo](https://rubric-protocol-coingecko.vercel.app/research) does not require a wallet. Escrow runs on Solana **devnet**, so
 everything it moves is test money — but the program, the escrow and the judge are
 all real.
 
