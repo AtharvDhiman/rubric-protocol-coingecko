@@ -5,7 +5,7 @@ import { SOL_MINT_PATTERN, type PoolObservation } from "@/lib/market-scout";
 import { coinGeckoRequest, type CoinGeckoObservation } from "./coingecko-client";
 import { readMintAuthorities } from "./research-mint";
 
-const attributes = z.record(z.unknown());
+const attributes = z.record(z.string(), z.unknown());
 const poolSchema = z.object({
   type: z.literal("pool"),
   id: z.string(),

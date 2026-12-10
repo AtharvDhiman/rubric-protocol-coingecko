@@ -187,7 +187,7 @@ interface RawTaskAccount {
 type AccountNamespace = Record<
   string,
   {
-    fetch(address: PublicKey): Promise<unknown>;
+    fetch(address: PublicKey, commitment?: Commitment): Promise<unknown>;
     /** Resolves to null, instead of throwing, when the account does not exist. */
     fetchNullable(address: PublicKey): Promise<unknown | null>;
   }
@@ -278,14 +278,15 @@ function readState(state: Record<string, unknown>): OnChainTaskState {
  */
 export async function fetchTask(
   creator: PublicKey,
-  taskId: bigint
+  taskId: bigint,
+  commitment?: Commitment
 ): Promise<OnChainTask | null> {
   const program = readOnlyProgram();
   const accounts = program.account as unknown as AccountNamespace;
   const address = taskPda(creator, taskId);
   let account: RawTaskAccount;
   try {
-    account = (await accounts.task.fetch(address)) as RawTaskAccount;
+    account = (await accounts.task.fetch(address, commitment)) as RawTaskAccount;
   } catch {
     return null;
   }

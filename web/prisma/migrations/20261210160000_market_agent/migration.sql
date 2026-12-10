@@ -45,5 +45,7 @@ CREATE INDEX "MarketSnapshot_network_mint_observedAt_idx" ON "MarketSnapshot"("n
 
 CREATE TABLE "MarketCommand" (
     "id" TEXT NOT NULL PRIMARY KEY,
+    "wallet" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
     "acceptedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

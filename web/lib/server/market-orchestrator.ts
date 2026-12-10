@@ -98,11 +98,18 @@ export async function runMarketScout(agentId: string, manual = false) {
       create: { agentId, slot, status: "queued" },
     });
     if (!unfinished && work.status !== "queued") return { status: work.status, id: work.id };
-    const attempts = work.attempts + 1;
-    await prisma.marketRun.update({ where: { id: work.id }, data: { status: "running", attempts, startedAt: now, finishedAt: null } });
     const advance = new Date(Math.max(now.getTime(), agent.nextRunAt.getTime()) + agent.intervalDays * 86_400_000);
     // Scheduled jobs align to the Vercel window rather than drifting with each invocation.
     advance.setUTCHours(6, 0, 0, 0);
+    if (work.attempts >= MAX_ATTEMPTS) {
+      await prisma.$transaction([
+        prisma.marketRun.update({ where: { id: work.id }, data: { status: "failed", errorCode: "JOB_RESTART_LIMIT", finishedAt: now, retryAt: null } }),
+        prisma.marketAgent.update({ where: { id: agentId }, data: { nextRunAt: advance } }),
+      ]);
+      return { status: "failed", id: work.id };
+    }
+    const attempts = work.attempts + 1;
+    await prisma.marketRun.update({ where: { id: work.id }, data: { status: "running", attempts, startedAt: now, finishedAt: null } });
     try {
       const report = await collect(agent);
       const finishedAt = new Date();
@@ -141,7 +148,11 @@ export async function runMarketSchedule() {
   if (!token) return { status: "busy", runs: [] };
   try {
     await ensurePublicScout();
-    await prisma.marketCommand.deleteMany({ where: { acceptedAt: { lt: new Date(Date.now() - 7 * 86_400_000) } } });
+    const cleanupCutoff = new Date(Date.now() - 7 * 86_400_000);
+    await Promise.all([
+      prisma.marketCommand.deleteMany({ where: { acceptedAt: { lt: cleanupCutoff } } }),
+      prisma.$executeRaw`DELETE FROM "CoinGeckoUsage" WHERE "key" LIKE 'minute:%' AND "key" < ${`minute:${cleanupCutoff.toISOString().slice(0, 16)}`}`,
+    ]);
     const due = await prisma.marketAgent.findMany({
       where: { paused: false, nextRunAt: { lte: new Date() } },
       orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],

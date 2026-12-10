@@ -14,7 +14,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const task = await prisma.task.findUnique({ where: { id } });
   if (!task?.verdictJson || isSampleRow(task)) return NextResponse.json({ error: "Published evidence not found." }, { status: 404 });
   const calculated = hashVerdictHex(task.verdictJson);
-  const chain = await fetchTask(new PublicKey(task.creatorAddress), task.onchainTaskId).catch(() => null);
+  const chain = await fetchTask(new PublicKey(task.creatorAddress), task.onchainTaskId, "finalized").catch(() => null);
   const onchain = chain?.reasoningHashHex ?? null;
   const body = {
     id: task.id, signature: task.txSettle, state: chain?.state ?? "unverified",

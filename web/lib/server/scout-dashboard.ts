@@ -17,7 +17,7 @@ export async function readScoutDashboard(filters: { mint?: string; from?: Date; 
     { state: "REFUNDED" as const, txSettle: { not: null } },
     { state: "HELD" as const, verdictReasoningHash: { not: null } },
   ] };
-  const [agent, runs, snapshots, riskEvents, verdicts, analyzed, complete, failed, states, daily, monthly] = await Promise.all([
+  const [agent, runs, snapshots, riskEvents, verdicts, analyzed, complete, failed, states, daily, monthly, discovered, recent] = await Promise.all([
     prisma.marketAgent.findUnique({ where: { id: PUBLIC_SCOUT } }),
     prisma.marketRun.findMany({ where: {
       agentId: PUBLIC_SCOUT, ...(filters.from ? { startedAt: { gte: filters.from } } : {}),
@@ -33,7 +33,16 @@ export async function readScoutDashboard(filters: { mint?: string; from?: Date; 
     prisma.task.groupBy({ by: ["state"], where: tasks, _count: { id: true } }),
     prisma.coinGeckoUsage.findUnique({ where: { key: `day:${new Date().toISOString().slice(0, 10)}` } }),
     prisma.coinGeckoUsage.findUnique({ where: { key: `month:${new Date().toISOString().slice(0, 7)}` } }),
+    prisma.$queryRaw<{ count: number }[]>`
+      SELECT COUNT(DISTINCT snapshot."mint")::int AS "count"
+      FROM "MarketSnapshot" AS snapshot
+      INNER JOIN "MarketRun" AS run ON run."id" = snapshot."runId"
+      WHERE run."agentId" = ${PUBLIC_SCOUT} AND snapshot."evidence"->'pool'->>'discovery' IN ('new','trending')
+    `,
+    prisma.marketRun.findMany({ where: { agentId: PUBLIC_SCOUT, status: { in: ["succeeded", "retry", "failed"] } },
+      orderBy: { startedAt: "desc" }, take: 30, select: { status: true } }),
   ]);
   return { agent, runs, snapshots, riskEvents, verdicts, analyzed, complete, failed, states,
-    dayCalls: daily?.count ?? 0, monthCalls: monthly?.count ?? 0 };
+    dayCalls: daily?.count ?? 0, monthCalls: monthly?.count ?? 0, discovered: discovered[0]?.count ?? 0,
+    recentAttempts: recent.length, recentSuccesses: recent.filter(run => run.status === "succeeded").length };
 }

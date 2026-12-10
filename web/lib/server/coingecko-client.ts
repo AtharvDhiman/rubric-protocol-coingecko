@@ -1,10 +1,11 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 
-type Kind = "token" | "new_pools" | "trending_pools" | "holders" | "ohlcv" | "entitlement";
+type Kind = "token" | "settlement_token" | "new_pools" | "trending_pools" | "holders" | "ohlcv" | "entitlement";
 const ORIGIN = "https://pro-api.coingecko.com";
 const paths: Record<Kind, RegExp> = {
   token: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}(?:\?include=top_pools)?$/,
+  settlement_token: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}$/,
   new_pools: /^\/onchain\/networks\/solana\/new_pools$/,
   trending_pools: /^\/onchain\/networks\/solana\/trending_pools$/,
   holders: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}\/top_holders\?holders=10$/,
@@ -20,6 +21,7 @@ export class CoinGeckoError extends Error {
 
 const inFlight = new Map<string, Promise<CoinGeckoObservation>>();
 const cache = new Map<string, { expires: number; value: CoinGeckoObservation }>();
+let upstreamRetryAt = 0;
 export type CoinGeckoObservation = { data: unknown; endpoint: string; retrievedAt: string };
 
 function budget(value: string | undefined, fallback: number) {
@@ -32,8 +34,16 @@ async function reserve(kind: Kind, now: Date) {
   const date = now.toISOString().slice(0, 10);
   const dayLimit = budget(process.env.COINGECKO_DAILY_BUDGET, 400);
   const monthLimit = budget(process.env.COINGECKO_MONTHLY_BUDGET, 6000);
+  const minuteLimit = budget(process.env.COINGECKO_MINUTE_BUDGET, 45);
+  // Leave capacity for existing escrow if there is a burst of public research.
+  const allowed = (limit: number) => kind === "settlement_token" || kind === "entitlement"
+    ? limit : Math.max(1, Math.floor(limit * 0.8));
   await prisma.$transaction(async tx => {
-    for (const [key, limit] of [[`month:${date.slice(0, 7)}`, monthLimit], [`day:${date}`, dayLimit]] as const) {
+    for (const [key, limit] of [
+      [`month:${date.slice(0, 7)}`, allowed(monthLimit)],
+      [`day:${date}`, allowed(dayLimit)],
+      [`minute:${now.toISOString().slice(0, 16)}`, allowed(minuteLimit)],
+    ] as const) {
       const rows = await tx.$queryRaw<{ count: number }[]>`
         INSERT INTO "CoinGeckoUsage" ("key","count") VALUES (${key},1)
         ON CONFLICT ("key") DO UPDATE SET "count" = "CoinGeckoUsage"."count" + 1
@@ -52,6 +62,7 @@ async function reserve(kind: Kind, now: Date) {
 async function request(path: string, kind: Kind): Promise<CoinGeckoObservation> {
   const secret = process.env.COINGECKO_API_KEY;
   if (!secret) throw new CoinGeckoError(503);
+  if (upstreamRetryAt > Date.now()) throw new CoinGeckoError(429, upstreamRetryAt - Date.now());
   const endpoint = `${ORIGIN}/api/v3${path}`;
   await reserve(kind, new Date());
   const response = await fetch(endpoint, {
@@ -63,6 +74,9 @@ async function request(path: string, kind: Kind): Promise<CoinGeckoObservation> 
   if (!response.ok) {
     const value = response.headers.get("retry-after");
     const delay = value === null ? 0 : /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+    if (response.status === 429 && process.env.NODE_ENV !== "test") {
+      upstreamRetryAt = Date.now() + (Number.isFinite(delay) && delay > 0 ? delay : 60_000);
+    }
     throw new CoinGeckoError(response.status, Number.isFinite(delay) ? Math.max(0, delay) : 0);
   }
   const data: unknown = await response.json();

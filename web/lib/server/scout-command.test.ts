@@ -1,0 +1,49 @@
+import { randomUUID } from "node:crypto";
+import { Keypair } from "@solana/web3.js";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import bs58 from "bs58";
+import { beforeEach, expect, it, vi } from "vitest";
+import { scoutCommandMessage, type ScoutCommand } from "@/lib/scout-command";
+
+const mocks = vi.hoisted(() => ({ createMany: vi.fn(), upsert: vi.fn(), run: vi.fn() }));
+vi.mock("@/lib/demo", () => ({ DEMO_MODE: false }));
+vi.mock("@/lib/db", () => ({ prisma: { marketCommand: { createMany: mocks.createMany }, marketAgent: { upsert: mocks.upsert } } }));
+vi.mock("./market-orchestrator", () => ({ ensurePublicScout: vi.fn(), PUBLIC_SCOUT: "public-scout", runMarketScout: mocks.run }));
+import { POST } from "@/app/api/scout/command/route";
+
+const origin = "https://rubric.example";
+const key = Keypair.generate();
+const wallet = key.publicKey.toBase58();
+const build = (command: ScoutCommand, over = {}) => {
+  const nonce = randomUUID();
+  const issuedAt = new Date().toISOString();
+  const signature = bs58.encode(ed25519.sign(scoutCommandMessage(wallet, nonce, issuedAt, origin, command), key.secretKey.slice(0, 32)));
+  return { wallet, nonce, issuedAt, command, signature, ...over };
+};
+const call = (body: object, requestOrigin = origin) => POST(new Request(`${origin}/api/scout/command`, {
+  method: "POST", headers: { origin: requestOrigin, "content-type": "application/json" }, body: JSON.stringify(body),
+}));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.createMany.mockResolvedValue({ count: 1 });
+  mocks.run.mockResolvedValue({ status: "succeeded" });
+});
+it("rejects cross-origin, stale and tampered commands before writing", async () => {
+  expect((await call(build({ action: "run" }), "https://other.example")).status).toBe(403);
+  expect((await call(build({ action: "run" }, { issuedAt: "2020-01-01T00:00:00.000Z" }))).status).toBe(401);
+  expect((await call(build({ action: "run" }, { command: { action: "read" } }))).status).toBe(401);
+  expect(mocks.createMany).not.toHaveBeenCalled();
+});
+it("rejects unauthorized shared runs and any attempt to submit a settlement action", async () => {
+  expect((await call(build({ action: "run_public" }))).status).toBe(403);
+  expect((await call(build({ action: "run" }, { command: { action: "settle" } }))).status).toBe(400);
+  expect(mocks.run).not.toHaveBeenCalled();
+});
+it("accepts a signed run for the same wallet and rejects its nonce replay", async () => {
+  const request = build({ action: "run" });
+  expect((await call(request)).status).toBe(200);
+  mocks.createMany.mockResolvedValueOnce({ count: 0 });
+  expect((await call(request)).status).toBe(409);
+  expect(mocks.run).toHaveBeenCalledExactlyOnceWith(wallet, true);
+});

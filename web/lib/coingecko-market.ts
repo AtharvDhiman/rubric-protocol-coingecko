@@ -42,7 +42,7 @@ export function clausesRequestCoinGecko(clauses: string[]): boolean {
 
 export async function fetchCoinGeckoSolanaSnapshot(address: string): Promise<CoinGeckoSolanaSnapshot> {
   const path = "/onchain/networks/solana/tokens/" + encodeURIComponent(address);
-  const { data: payload, retrievedAt, endpoint } = await coinGeckoRequest(path, "token");
+  const { data: payload, retrievedAt, endpoint } = await coinGeckoRequest(path, "settlement_token");
   const data = payload && typeof payload === "object" && "data" in payload
     ? (payload as { data?: { id?: string; attributes?: Record<string, unknown>; relationships?: { top_pools?: { data?: { id: string }[] } } } }).data
     : undefined;

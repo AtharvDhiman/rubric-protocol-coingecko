@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 import { hashRubricHex, hashSubmissionHex, hashVerdict, hashVerdictHex } from "@/lib/hash";
 import { isOperationalHold, operationalHold } from "@/lib/holds";
 import { hideSampleOnMainnet, isSampleRow } from "@/lib/sample-data";
-import { classifyStuck } from "@/lib/stuck-tasks";
+import { classifyStuck, DEFAULT_MIN_AGE_MS } from "@/lib/stuck-tasks";
 import { fetchTask, sendVerdict, type OnChainTask } from "@/lib/server/program";
 import { getVerifierHealth } from "@/lib/server/verifier-health";
 
@@ -43,6 +43,7 @@ const fail = (status: number, body: Record<string, unknown>): { ok: false; failu
   ok: false,
   failure: { status, body },
 });
+const pendingSettlement = "Settlement confirmation could not be established.";
 
 /**
  * Load a task and run every check that must pass before it may be ruled on.
@@ -70,6 +71,10 @@ export async function prepareRuling(
   }
   if (!task.submissionContent || !task.workerAddress) {
     return fail(409, { error: "This task has no submission to judge." });
+  }
+  if (task.state === "HELD" && task.heldReason?.startsWith(operationalHold(pendingSettlement)) &&
+      Date.now() - task.updatedAt.getTime() < DEFAULT_MIN_AGE_MS) {
+    return fail(409, { error: "Wait for the prior settlement attempt to reconcile before retrying.", code: "SETTLEMENT_PENDING" });
   }
   const previousAgentReview = task.verdictJson && typeof task.verdictJson === "object" &&
     !Array.isArray(task.verdictJson) && task.verdictJson.agentReview;
@@ -231,7 +236,7 @@ export async function settleVerdict(params: {
     console.error(`[${label}] submit_verdict failed:`, error);
 
     // Did something else already decide it?
-    const now = await fetchTask(creator, task.onchainTaskId).catch(() => null);
+    const now = await fetchTask(creator, task.onchainTaskId, "finalized").catch(() => null);
     if (now && (now.state === "settled" || now.state === "refunded")) {
       await prisma.task.update({
         where: { id: task.id },
@@ -255,14 +260,14 @@ export async function settleVerdict(params: {
         data: {
           state: "HELD",
           heldReason: operationalHold(
-            "The judge ran, but the settlement transaction did not land, so nothing was decided on-chain. " +
+            pendingSettlement + " " +
               (cause && !cause.ok ? `Likely cause: ${cause.message} ` : "") +
-              "This is not a ruling on the work: the escrow is untouched and judging can be run again."
+              "The verifier will reconcile the chain before any retry."
           ),
         },
       });
       return fail(502, {
-        error: "The verdict could not be settled on-chain. The task is held and will be retried.",
+        error: "Settlement confirmation could not be established. This task is held pending reconciliation.",
         code: "SETTLEMENT_FAILED",
       });
     }

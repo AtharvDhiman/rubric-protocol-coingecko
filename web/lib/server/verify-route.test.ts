@@ -331,6 +331,13 @@ describe("CoinGecko-backed clauses", () => {
     expect(mocks.sendVerdict).not.toHaveBeenCalled();
   });
 
+  it("holds malformed CoinGecko identity and preserves the escrow", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data: { id: "unexpected-token" } })));
+    expect((await call()).status).toBe(503);
+    expect(mocks.runVerdict).not.toHaveBeenCalled();
+    expect(mocks.sendVerdict).not.toHaveBeenCalled();
+  });
+
   it.each([429, 503])("keeps provider error %s retryable without running the judge", async (status) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status })));
 

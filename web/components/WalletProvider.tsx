@@ -13,10 +13,8 @@ import {
   ConnectionProvider,
   WalletProvider as AdapterWalletProvider,
 } from "@solana/wallet-adapter-react";
-import {
-  PhantomWalletAdapter,
-  SolflareWalletAdapter,
-} from "@solana/wallet-adapter-wallets";
+import { PhantomWalletAdapter } from "@solana/wallet-adapter-phantom";
+import { SolflareWalletAdapter } from "@solana/wallet-adapter-solflare";
 import { rpcUrl } from "@/lib/env";
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {

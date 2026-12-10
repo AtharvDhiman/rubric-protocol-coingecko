@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ScoutControls } from "@/components/ScoutControls";
+import { ScoutRefresh } from "@/components/ScoutRefresh";
 import { ScoutEvidence, type ScoutEvidenceRow } from "@/components/ScoutEvidence";
 import { readScoutDashboard } from "@/lib/server/scout-dashboard";
 
@@ -27,10 +28,13 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
     </header>
     {data ? <section className="app-card">
       <h2>Public agent status</h2>
+      <ScoutRefresh />
       <p>{data.agent?.paused ? "Paused" : data.agent ? "Scheduled" : "Awaiting first run"} · Daily at 07:00 UTC</p>
       <p>Last completed {data.agent?.lastRunAt?.toISOString() ?? "Pending"} · Next eligible {data.agent?.nextRunAt?.toISOString() ?? "First scheduled run"}</p>
       <dl className="scout-metrics">
         <div><dt>Token observations</dt><dd>{data.analyzed}</dd></div>
+        <div><dt>Distinct discovered tokens</dt><dd>{data.discovered}</dd></div>
+        <div><dt>Successful recent runs</dt><dd>{data.recentSuccesses} / {data.recentAttempts}</dd></div>
         <div><dt>Completed research runs</dt><dd>{data.complete}</dd></div>
         <div><dt>Failed runs</dt><dd>{data.failed}</dd></div>
         <div><dt>Observations with alerts</dt><dd>{data.riskEvents}</dd></div>
@@ -55,7 +59,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       <ScoutEvidence items={leaderboard} />
     </section>
     <section className="app-card" aria-labelledby="execution-history"><h2 id="execution-history">Execution history</h2>
-      {data?.runs.length ? <ul>{data.runs.map(run => <li key={run.id}><time>{run.startedAt.toISOString()}</time> · {run.status} · attempt {run.attempts}
+      {data?.runs.length ? <ul>{data.runs.map(run => <li key={run.id}><time>{run.startedAt.toISOString()}</time> · {run.slot.startsWith("manual:") ? "Manual trigger" : "Scheduled trigger"} · {run.status} · attempt {run.attempts}
         {run.finishedAt ? ` · ${((run.finishedAt.getTime() - run.startedAt.getTime()) / 1000).toFixed(1)}s` : ""}
         {run.errorCode ? ` · ${run.errorCode}` : ""}{run.retryAt ? ` · eligible again ${run.retryAt.toISOString()}` : ""}</li>)}</ul> : <p>No matching runs.</p>}
     </section>

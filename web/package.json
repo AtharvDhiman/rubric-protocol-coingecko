@@ -27,15 +27,16 @@
     "@solana/spl-token": "^0.4.15",
     "@solana/wallet-adapter-base": "^0.9.27",
     "@solana/wallet-adapter-react": "^0.15.39",
-    "@solana/wallet-adapter-wallets": "^0.19.38",
+    "@solana/wallet-adapter-phantom": "0.9.29",
+    "@solana/wallet-adapter-solflare": "0.6.33",
     "@solana/web3.js": "^1.98.4",
     "bs58": "^6.0.0",
-    "next": "16.3.3",
+    "next": "16.5.1",
     "pg": "^8.23.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "server-only": "^0.0.1",
-    "zod": "^3.25.76"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -45,11 +46,16 @@
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.4.2",
     "eslint": "^9",
-    "eslint-config-next": "16.3.3",
+    "eslint-config-next": "16.5.1",
     "prisma": "^7.10.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.13",
     "typescript": "^5",
     "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.1",
+    "protobufjs": "7.6.6",
+    "shell-quote": "1.11.0"
   }
 }

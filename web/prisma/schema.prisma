@@ -163,5 +163,7 @@ model MarketSnapshot {
 
 model MarketCommand {
   id         String   @id
+  wallet     String
+  action     String
   acceptedAt DateTime @default(now())
 }

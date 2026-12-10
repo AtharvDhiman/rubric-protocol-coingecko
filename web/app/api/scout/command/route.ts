@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   if (command.action === "run_public" && wallet !== process.env.MARKET_OPERATOR_ADDRESS) return reply("Operator authorization required.", 403);
   if (command.action === "configure" && !command.config.watchlist.every(isSolanaAddress)) return reply("Enter valid Solana mint addresses.", 400);
   try {
-    const accepted = await prisma.marketCommand.createMany({ data: { id: `${wallet}:${nonce}` }, skipDuplicates: true });
+    const accepted = await prisma.marketCommand.createMany({ data: { id: `${wallet}:${nonce}`, wallet, action: command.action }, skipDuplicates: true });
     if (!accepted.count) return reply("This authorization was already used.", 409);
     if (command.action === "read") {
       const agent = await prisma.marketAgent.findUnique({ where: { id: wallet }, include: {
