@@ -408,7 +408,8 @@ export async function sendVerdict(params: {
       mint: params.mint,
       escrow: escrowAddress(task, params.mint),
       worker: params.worker,
-      workerTokenAccount: params.approved ? associatedTokenAddress(params.mint, params.worker) : null,
+      // Anchor encodes a missing optional account as the program ID.
+      workerTokenAccount: params.approved ? associatedTokenAddress(params.mint, params.worker) : program.programId,
       creator: params.creator,
       creatorTokenAccount: associatedTokenAddress(params.mint, params.creator),
       feeDestination: config.feeDestination,
