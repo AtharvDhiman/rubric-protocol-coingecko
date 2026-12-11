@@ -21,3 +21,7 @@ Vercel Hobby is confirmed for this project. Use daily cron with durable Postgres
 2. Correct the dashboard's date and status filters and persist a scheduler heartbeat across invocations.
 3. Add authenticated in-app alert history and acknowledgement. Replay the archived deterministic checks with their original timestamps, then report application-level credit usage and durable provider cooldown.
 4. Verify the additive database changes, preview, production routes and Devnet settlement. Keep deployment-only gaps explicit in the status tracker.
+
+## Acceptance and operational limits
+
+The dated release checks, finalized journaled payout, legacy receipt compatibility, signed inbox and scheduler heartbeat are recorded in the [test report](TEST_REPORT.md). The [tracker](IMPLEMENTATION_STATUS.md) keeps key-specific socket entitlement, persistent infrastructure, reviewer authorization, outbound delivery and publication open. The application continues to poll within its current daily schedule and internal CoinGecko budgets.

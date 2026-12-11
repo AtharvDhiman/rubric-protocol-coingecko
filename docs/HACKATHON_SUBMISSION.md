@@ -7,6 +7,7 @@ Rubric helps Solana teams screen emerging tokens and settle funded work under cr
 - [Token research](https://rubric-protocol-coingecko.vercel.app/research)
 - [Version 1 payout proof](https://rubric-protocol-coingecko.vercel.app/task/cmxhqmwb1000008jynbf66egz)
 - [Version 1 refund proof](https://rubric-protocol-coingecko.vercel.app/task/cmxhquef1000008lc9mgq5mkq)
+- [Journaled payout with verified policy replay](https://rubric-protocol-coingecko.vercel.app/task/cmxhrqa2s000007l6e207wzm3)
 - [Public repository](https://github.com/AtharvDhiman/rubric-protocol-coingecko)
 
 The pre-existing product implemented the generic Solana escrow, sealed human-readable rubrics and verifier-controlled settlement. The December work added attributable CoinGecko research, holder and historical data, independent market reviews, scheduled recovery, durable discovery and deterministic market evidence. The [commit history](https://github.com/AtharvDhiman/rubric-protocol-coingecko/commits/main/) records the build sequence.

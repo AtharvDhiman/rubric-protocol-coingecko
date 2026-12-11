@@ -17,7 +17,8 @@ flowchart LR
     CG --> Decimal
     Decimal --> Review["Independent rubric judge and market audit"]
     Review --> Sign["Verifier signs guarded decision"]
-    Sign --> Chain["Solana program terminal state"]
+    Sign --> Journal["Postgres signed attempt record"]
+    Journal --> Chain["Solana program terminal state"]
     Review --> Hold["Hold for missing or conflicting evidence"]
     Chain --> Receipt["Public proof and canonical evidence hash"]
 ```
@@ -26,4 +27,4 @@ The public scout and each wallet have separate configuration and run histories. 
 
 Risk uses weighted, versioned heuristics. Coverage is computed over configured factor weights. Unknown holder and authority inputs contribute no measured risk score or assurance. Below 40% coverage the result is unknown. Pool ranks use observed depth, volume and activity independent of the risk score.
 
-The scout and natural-language tools are read-only with respect to Solana. Escrow settlement uses the existing program and verifier through a separate, sealed policy lifecycle. The complete verdict is stored off-chain. The program stores its SHA-256 reasoning hash.
+The scout and natural-language tools read Solana data. Escrow settlement uses the existing program and verifier through a separate, sealed policy lifecycle. A unique pending attempt per task stores the hash, signature and block-height validity limit before RPC submission. The monitor can recover the original proof after a process interruption. The program stores the SHA-256 reasoning hash, and Postgres stores the complete verdict. The public evidence route recomputes the stored policy comparison and serves a downloadable report. The wallet inbox records evidence notices and acknowledgements independently for each signer.

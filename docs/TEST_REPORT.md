@@ -59,3 +59,31 @@ These single observations do not establish percentile improvements. Instrumented
 The focused P0 run passed 80 tests covering settlement recovery, both ruling routes, the verifier monitor and Scout job recovery. The expanded suite covers the signed inbox boundary, archived comparison replay and Retry-After parsing. Applied all seven migrations to isolated PGlite and checked the pending-settlement partial unique index, task foreign key, a retry after expiry and notification deduplication per wallet.
 
 The settlement repair retains the signed transaction signature, last valid block height and exact verdict before sending. Recovery requires finalized signature status and the same on-chain reasoning hash before publishing a receipt.
+
+| Check | Observed result |
+| --- | --- |
+| First continuation release | 963 passing tests, 7 skipped and 0 failures. Lint, type checks and production build passed. [Linux CI](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48591953664) · [Vercel deployment](https://vercel.com/ayushdhiman9997-8957s-projects/rubric-protocol-coingecko/DXDgPbjiBEL6XregpkfRNeTVfJRM) |
+| New payout | WOJAK 24-hour reported volume was $9,857.1040295074 against a $1,000 floor. Finalized payout added 0.98 test USDC to the worker. The evidence route returned a finalized journal record and matching evidence digest, exact comparison and freshness. [Task](https://rubric-protocol-coingecko.vercel.app/task/cmxhrqa2s000007l6e207wzm3) · [Evidence](https://rubric-protocol-coingecko.vercel.app/api/tasks/cmxhrqa2s000007l6e207wzm3/evidence) · [Solana Devnet](https://explorer.solana.com/tx/4WqAdPqe6RSk4Xu1RzDs5HpLbUbi8nJTbuiLE37W6nxT6xRpJvd4vXcufN3NV2AJ1NAb1FYMd1QZZfTVGgoaYWXy?cluster=devnet) |
+| Legacy compatibility | The existing payout and refund retained their original finalized signatures and matched their on-chain evidence hashes. Their archived comparisons replay successfully. Original evaluation time is absent in these two legacy records. |
+| Wallet inbox | A signed private Scout run yielded 17 live observations. The signer read and acknowledged a market notice and then paused the test watchlist. The Devnet worker separately read and acknowledged the settlement notice with a wallet-signed command. |
+| Production heartbeat | Vercel's manual Run control invoked the registered Scout Cron route. The dashboard persisted completion at 16:26:00 UTC on 10 December, with zero due watchlists. This exercise observed the real handler on demand. The independent clock-driven trigger remains unobserved. |
+| Dashboard and recovery follow-up `cac8923` | 968 passed, 7 skipped and 0 failed in 46 test files. Lint with zero warnings, TypeScript and production build passed. The seven skipped tests are opt-in live judge calls. |
+| Dependency audit | The current production dependency tree reports 0 critical, 15 high and 17 moderate findings. |
+
+### Settlement-critical coverage
+
+The isolated Vitest V8 run for `market-policy.ts`, `archived-market-replay.ts` and `settlement-attempt.ts` recorded 98.93% line coverage and 94.97% branch coverage across those three modules. The policy alone reached 100% of lines and branches. Recovery reached 100% of lines and 87.23% of branches. This measurement covers the named modules and uses mocked failure injection for RPC behavior. The Devnet proof above used the deployed application and genuine market data.
+
+### Dashboard release on 11 December 2026
+
+The protected preview rendered Market Scout with the explicit storage-unavailable state. The production alias then loaded 34 observations, 17 distinct analyzed mints and 16 discovered mints. Public records showed six finalized verdicts, four payouts, two refunds and zero current holds. The account-independent application meter recorded 51 UTC-month reservations at the time of the check. [Preview](https://vercel.com/ayushdhiman9997-8957s-projects/rubric-protocol-coingecko/5AdF9awPBCu1kg9tDGHNJ4H6NoWs) · [Production deployment](https://vercel.com/ayushdhiman9997-8957s-projects/rubric-protocol-coingecko/76Qamsd8UAZzLdSGiSydJKfsayM9) · [Linux CI](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48711981718)
+
+The failed-run filter kept the completed leaderboard visible. The inclusive date filter kept the matching verdict on 10 December and excluded it for an out-of-range date. The dashboard rendered six evidence links at 1,440 and 390 pixels without horizontal overflow. Demo, research, price replay and docket returned HTTP 200. An unauthenticated Scout Cron request returned HTTP 401. All three documented evidence exports downloaded successfully and retained their saved signatures and matching on-chain hashes.
+
+| Route and revision | Median HTTP response | 95th percentile |
+| --- | ---: | ---: |
+| Market Scout before the dashboard update | 498 ms | 632 ms |
+| Market Scout after the dashboard update | 535 ms | 1,772 ms |
+| Guided demo after the dashboard update | 94 ms | 141 ms |
+
+Each sample used 15 serial production requests after one warm-up from the same client. The nearest-rank 95th percentile is the slowest observation at this sample size. Market Scout was slower in this sample. The measurement includes network and server timing. Sustained-load, database, bundle and cache-hit benchmarks remain unmeasured.
