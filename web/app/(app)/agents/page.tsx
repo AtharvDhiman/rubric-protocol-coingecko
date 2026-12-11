@@ -9,8 +9,13 @@ import { readScoutDashboard } from "@/lib/server/scout-dashboard";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Market Scout · Rubric" };
 
-function nextWindow(eligible: Date) {
+function nextWindow(eligible: Date, frequent: boolean) {
   const earliest = Math.max(eligible.getTime(), Date.now());
+  if (frequent) {
+    const period = 15 * 60_000;
+    const offset = 7 * 60_000;
+    return new Date(Math.ceil((earliest - offset) / period) * period + offset).toISOString();
+  }
   const window = new Date(earliest);
   window.setUTCHours(7, 0, 0, 0);
   if (window.getTime() < earliest) window.setUTCDate(window.getUTCDate() + 1);
@@ -41,6 +46,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
   const data = await readScoutDashboard({ mint: mint || undefined, from: start, until, status }).catch(() => null);
   const rows = (data?.snapshots ?? []).map(snapshot => snapshot.evidence as unknown as ScoutEvidenceRow);
   const leaderboard = mint ? rows : rows.filter(row => row.match).sort((a, b) => b.ranking - a.ranking);
+  const latestTick = data?.ticks[0];
   return <article className="app-stack">
     <header className="app-intro">
       <h1 className="page-title">Market Scout</h1>
@@ -50,9 +56,11 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
     {data ? <section className="app-card">
       <h2>Public agent status</h2>
       <ScoutRefresh />
-      <p>{data.agent?.paused ? "Paused" : data.agent ? "Scheduled" : "Awaiting first run"} · Daily at 07:00 UTC</p>
-      <p>Last completed {data.agent?.lastRunAt?.toISOString() ?? "Pending"} · Next scheduled window {data.agent?.paused ? "Paused" : data.agent ? nextWindow(data.agent.nextRunAt) : "First scheduled run"}</p>
+      <p>{data.agent?.paused ? "Paused" : data.agent ? "Scheduled" : "Awaiting first run"} · {data.agent?.intervalMinutes ? `Public observations every ${data.agent.intervalMinutes} minutes` : "Daily at 07:00 UTC"}</p>
+      <p>Last completed {data.agent?.lastRunAt?.toISOString() ?? "Pending"} · Next dispatch window {data.agent?.paused ? "Paused" : data.agent ? nextWindow(data.agent.nextRunAt, Boolean(data.agent.intervalMinutes)) : "First scheduled run"}</p>
       <p>{heartbeatStatus(data.heartbeat)}{data.heartbeat?.completedAt ? ` · ${data.heartbeat.completedAt.toISOString()} · ${data.heartbeat.runs} of ${data.heartbeat.due} due watchlists checked` : ""}</p>
+      {latestTick && <p>GitHub dispatch {latestTick.outcome.replaceAll("_", " ")} · {latestTick.startedAt.toISOString()}
+        {data.dispatchOverdue ? " · Dispatch overdue" : ""}</p>}
       <dl className="scout-metrics">
         <div><dt>Token observations</dt><dd>{data.tokenCounts.observations}</dd></div>
         <div><dt>Distinct tokens analyzed</dt><dd>{data.tokenCounts.analyzed}</dd></div>
@@ -100,6 +108,14 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         {run.finishedAt ? ` · ${((run.finishedAt.getTime() - run.startedAt.getTime()) / 1000).toFixed(1)}s` : ""}
         {scoutSourceFailures(run.report) > 0 && ` · ${scoutSourceFailures(run.report)} market sources unavailable`}
         {run.errorCode ? ` · ${run.errorCode}` : ""}{run.retryAt ? ` · eligible again ${run.retryAt.toISOString()}` : ""}</li>)}</ul> : <p>No matching runs.</p>}
+    </section>
+    <section className="app-card" id="scheduler-provenance"><h2>Scheduler dispatch history</h2>
+      {data?.ticks.length ? <ul>{data.ticks.map(tick => <li key={tick.id}>
+        <time dateTime={tick.startedAt.toISOString()}>{tick.startedAt.toISOString()}</time> · {tick.source === "github-schedule" ? "GitHub clock" : "GitHub rerun"} · {tick.outcome.replaceAll("_", " ")} · {tick.processed} of {tick.due} due
+        {tick.finishedAt && <> · {((tick.finishedAt.getTime() - tick.startedAt.getTime()) / 1000).toFixed(1)}s</>}
+        {tick.publicRunId && <> · Public run <code>{tick.publicRunId}</code>{tick.publicOutcome && ` · ${tick.publicOutcome}`}</>}
+        {" · "}<a href={`https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/${tick.id}`}>Workflow run {tick.id}</a>
+      </li>)}</ul> : <p>Awaiting the first authenticated GitHub dispatch.</p>}
     </section>
     <section className="app-card" id="verdicts"><h2>Public verdict log</h2>
       {data?.verdicts.length ? <ul>{data.verdicts.map(task => <li key={task.id}>

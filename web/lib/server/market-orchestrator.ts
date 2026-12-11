@@ -13,6 +13,14 @@ export const SCOUT_HEARTBEAT = "market-scout";
 const MAX_ATTEMPTS = 3;
 const STALE_RUN_MS = 6 * 60_000;
 const OWNERS_PER_TICK = 3;
+const FAST_OWNERS_PER_TICK = 6;
+const TICK_BUDGET_MS = 80_000;
+type ScheduledTrigger = { id: string; source: string };
+
+function tickLimit() {
+  const limit = Number(process.env.SCOUT_MAX_AGENTS_PER_TICK);
+  return Number.isInteger(limit) && limit >= 1 && limit <= 10 ? limit : FAST_OWNERS_PER_TICK;
+}
 
 export async function ensurePublicScout() {
   return prisma.marketAgent.upsert({
@@ -20,6 +28,7 @@ export async function ensurePublicScout() {
     update: {},
     create: {
       id: PUBLIC_SCOUT,
+      intervalMinutes: 120,
       watchlist: ["8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump"],
       settings: defaultScoutSettings,
     },
@@ -106,15 +115,19 @@ export async function runMarketScout(agentId: string, manual = false) {
       where: { agentId, OR: [{ status: "running", startedAt: { lte: new Date(now.getTime() - STALE_RUN_MS) } }, { status: "retry", retryAt: { lte: now } }] },
       orderBy: { startedAt: "asc" },
     });
-    const slot = unfinished?.slot ?? `${manual ? "manual" : "daily"}:${(manual ? now : agent.nextRunAt).toISOString().slice(0, 10)}`;
+    const scheduledSlot = agent.intervalMinutes
+      ? `scheduled:${agent.nextRunAt.toISOString()}`
+      : `daily:${agent.nextRunAt.toISOString().slice(0, 10)}`;
+    const slot = unfinished?.slot ?? (manual ? `manual:${now.toISOString().slice(0, 10)}` : scheduledSlot);
     const work = unfinished ?? await prisma.marketRun.upsert({
       where: { agentId_slot: { agentId, slot } }, update: {},
       create: { agentId, slot, status: "queued" },
     });
     if (!unfinished && work.status !== "queued") return { status: work.status, id: work.id };
-    const advance = new Date(Math.max(now.getTime(), agent.nextRunAt.getTime()) + agent.intervalDays * 86_400_000);
+    const advance = new Date(Math.max(now.getTime(), agent.nextRunAt.getTime()) +
+      (agent.intervalMinutes ?? agent.intervalDays * 1_440) * 60_000);
     // Scheduled jobs align to the Vercel window rather than drifting with each invocation.
-    advance.setUTCHours(7, 0, 0, 0);
+    if (!agent.intervalMinutes) advance.setUTCHours(7, 0, 0, 0);
     if (work.attempts >= MAX_ATTEMPTS) {
       await prisma.$transaction([
         prisma.marketRun.update({ where: { id: work.id }, data: { status: "failed", errorCode: "JOB_RESTART_LIMIT", finishedAt: now, retryAt: null } }),
@@ -168,11 +181,17 @@ export async function runMarketScout(agentId: string, manual = false) {
   }
 }
 
-export async function runMarketSchedule() {
+export async function runMarketSchedule(trigger?: ScheduledTrigger) {
   const token = await acquireAutomationLease(SCOUT_LEASE);
   if (!token) return { status: "busy", runs: [] };
+  let claimed = false;
   try {
     const startedAt = new Date();
+    if (trigger) {
+      const inserted = await prisma.scoutTick.createMany({ data: { ...trigger, startedAt }, skipDuplicates: true });
+      if (inserted.count === 0) return { status: "duplicate", runs: [] };
+      claimed = true;
+    }
     await prisma.scoutHeartbeat.upsert({ where: { id: SCOUT_HEARTBEAT },
       create: { id: SCOUT_HEARTBEAT, startedAt }, update: { startedAt } });
     const publicScout = await ensurePublicScout();
@@ -183,17 +202,34 @@ export async function runMarketSchedule() {
     ]);
     const where = { paused: false, nextRunAt: { lte: startedAt } };
     const publicDue = !publicScout.paused && publicScout.nextRunAt <= startedAt;
+    const budget = trigger ? tickLimit() : OWNERS_PER_TICK;
     const [privateDue, count] = await Promise.all([
       prisma.marketAgent.findMany({ where: { ...where, id: { not: PUBLIC_SCOUT } }, orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],
-        take: OWNERS_PER_TICK - Number(publicDue), select: { id: true } }),
+        take: budget - Number(publicDue), select: { id: true } }),
       prisma.marketAgent.count({ where }),
     ]);
     const due = publicDue ? [{ id: PUBLIC_SCOUT }, ...privateDue] : privateDue;
-    const results = await Promise.allSettled(due.map(agent => runMarketScout(agent.id)));
-    const runs = results.map(item => item.status === "fulfilled" ? item.value : { status: "error" as const });
+    const runs: (Awaited<ReturnType<typeof runMarketScout>> | { status: "error" })[] = [];
+    for (let index = 0; index < due.length && Date.now() - startedAt.getTime() < TICK_BUDGET_MS; index += 3) {
+      const results = await Promise.allSettled(due.slice(index, index + 3).map(agent => runMarketScout(agent.id)));
+      runs.push(...results.map(item => item.status === "fulfilled" ? item.value : { status: "error" as const }));
+    }
+    const finishedAt = new Date();
+    if (trigger) {
+      const publicRun = publicDue ? runs[0] : undefined;
+      await prisma.scoutTick.update({ where: { id: trigger.id }, data: {
+        finishedAt, outcome: runs.length < due.length ? "time_budget" : "complete", due: count, processed: runs.length,
+        failed: runs.filter(run => ["error", "failed", "retry"].includes(run.status)).length,
+        publicRunId: publicRun && "id" in publicRun ? publicRun.id : null, publicOutcome: publicRun?.status,
+      } });
+    }
     await prisma.scoutHeartbeat.update({ where: { id: SCOUT_HEARTBEAT },
-      data: { completedAt: new Date(), due: count, runs: runs.length } });
+      data: { completedAt: finishedAt, due: count, runs: runs.length } });
     return { status: "complete", runs };
+  } catch (error) {
+    if (trigger && claimed) await prisma.scoutTick.updateMany({ where: { id: trigger.id, outcome: "running" },
+      data: { finishedAt: new Date(), outcome: "error" } }).catch(() => undefined);
+    throw error;
   } finally {
     await releaseAutomationLease(SCOUT_LEASE, token);
   }

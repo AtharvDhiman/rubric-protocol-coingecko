@@ -5,12 +5,14 @@ const mocks = vi.hoisted(() => ({
   acquire: vi.fn(), release: vi.fn(), agent: vi.fn(), unfinished: vi.fn(), upsert: vi.fn(),
   runUpdate: vi.fn(), agentUpdate: vi.fn(), snapshots: vi.fn(), transaction: vi.fn(), discover: vi.fn(),
   watch: vi.fn(), publicUpsert: vi.fn(), due: vi.fn(), count: vi.fn(), heartbeat: vi.fn(), cleanup: vi.fn(),
+  claim: vi.fn(), tick: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({ prisma: {
   marketAgent: { findUnique: mocks.agent, update: mocks.agentUpdate, upsert: mocks.publicUpsert, findMany: mocks.due, count: mocks.count },
   marketRun: { findFirst: mocks.unfinished, upsert: mocks.upsert, update: mocks.runUpdate },
   marketSnapshot: { createMany: mocks.snapshots }, $transaction: mocks.transaction,
   scoutHeartbeat: { upsert: mocks.heartbeat, update: mocks.heartbeat },
+  scoutTick: { createMany: mocks.claim, update: mocks.tick },
   marketCommand: { deleteMany: mocks.cleanup }, $executeRaw: mocks.cleanup,
 } }));
 vi.mock("./automation-lease", () => ({ acquireAutomationLease: mocks.acquire, releaseAutomationLease: mocks.release }));
@@ -78,5 +80,23 @@ it("reserves a bounded slot for due public discovery even with a private backlog
   expect(mocks.agent.mock.calls.map(([query]) => query.where.id)).toEqual([PUBLIC_SCOUT, "first", "second"]);
   expect(mocks.heartbeat).toHaveBeenLastCalledWith(expect.objectContaining({
     data: expect.objectContaining({ due: 8, runs: 3 }),
+  }));
+});
+
+it("does not repeat a completed GitHub dispatch when the same run returns", async () => {
+  mocks.claim.mockResolvedValue({ count: 0 });
+  await expect(runMarketSchedule({ id: "123", source: "github-schedule" })).resolves.toMatchObject({ status: "duplicate" });
+  expect(mocks.discover).not.toHaveBeenCalled();
+});
+
+it("records public job provenance and expands scheduled capacity to six slots", async () => {
+  mocks.claim.mockResolvedValue({ count: 1 });
+  mocks.publicUpsert.mockResolvedValue({ paused: false, nextRunAt: new Date(0) });
+  mocks.due.mockResolvedValue([]);
+  mocks.count.mockResolvedValue(1);
+  await runMarketSchedule({ id: "123", source: "github-schedule" });
+  expect(mocks.due).toHaveBeenCalledWith(expect.objectContaining({ take: 5 }));
+  expect(mocks.tick).toHaveBeenCalledWith(expect.objectContaining({
+    where: { id: "123" }, data: expect.objectContaining({ outcome: "complete", processed: 1, publicRunId: "run1" }),
   }));
 });

@@ -8,6 +8,7 @@ const db = vi.hoisted(() => ({
   marketSnapshot: { findMany: vi.fn(), count: vi.fn() },
   task: { findMany: vi.fn(), groupBy: vi.fn() },
   scoutHeartbeat: { findUnique: vi.fn() },
+  scoutTick: { findMany: vi.fn() },
   coinGeckoUsage: { findUnique: vi.fn(), findMany: vi.fn() },
   $queryRaw: vi.fn(),
 }));
@@ -23,6 +24,7 @@ describe("public Scout dashboard", () => {
     db.marketRun.findMany.mockResolvedValue([]);
     db.task.groupBy.mockResolvedValue([]);
     db.coinGeckoUsage.findMany.mockResolvedValue([]);
+    db.scoutTick.findMany.mockResolvedValue([]);
     db.$queryRaw.mockResolvedValue([]);
   });
 
