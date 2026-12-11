@@ -245,7 +245,9 @@
             "",
             "Its authority is the Task PDA, which has no private key. Only this program",
             "can move these tokens, and only through `submit_verdict` or",
-            "`reclaim_expired`."
+            "`reclaim_expired`.",
+            "Reuse a pre-existing canonical ATA while requiring a newly initialized",
+            "Task above. Any extra token balance follows the existing surplus rules."
           ],
           "writable": true,
           "pda": {
@@ -1398,9 +1400,9 @@
           "docs": [
             "Where an approved payout goes.",
             "",
-            "Derived as the canonical ATA for (worker, mint). `submit_work` already",
-            "required this account to exist, so an approval cannot fail here and strand",
-            "the task in `Submitted`.",
+            "Derived as the canonical ATA for (worker, mint). A worker can close an",
+            "empty ATA after submitting. An approval requires the ATA; a refund can",
+            "omit it so that a rejection never depends on the worker's account.",
             "",
             "`dup` is required because Anchor 1.0 rejects two mutable `Account` fields",
             "that resolve to the same address. That collision is legitimate here: a",
@@ -1410,6 +1412,7 @@
             "cached balance after a transfer - every amount is computed up front."
           ],
           "writable": true,
+          "optional": true,
           "pda": {
             "seeds": [
               {
@@ -2079,6 +2082,11 @@
       "code": 6021,
       "name": "LimitOutOfRange",
       "msg": "The limit must be above zero and no more than the hard ceiling."
+    },
+    {
+      "code": 6022,
+      "name": "MissingWorkerTokenAccount",
+      "msg": "Create the recorded worker's token account before approving."
     }
   ],
   "types": [

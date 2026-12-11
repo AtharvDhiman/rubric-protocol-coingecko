@@ -109,3 +109,9 @@ The [final audit](FINAL_HACKATHON_AUDIT.md) records the current Linux CI, deskto
 [Competitive re-audit](ULTIMATE_HACKATHON_AUDIT.md) · [Vercel](https://vercel.com/ayushdhiman9997-8957s-projects/rubric-protocol-coingecko/8JXoAEfgwfLminJRr2Nf4cW2UrWg) · [CI](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48778790165)
 
 Production Chrome tested actual risk methodology and download at 1,440 and 390 pixels. The desktop lookup returned fresh REST and the mobile lookup returned cached REST for the same 12:05:22 UTC observation. Both export hashes recomputed. The end-to-end smoke took 7.50 seconds on desktop and 3.10 seconds on mobile, including navigation, research, verification and download; these are individual workflow observations. The latest Vercel clock entry took 0.9 seconds for its one due job. Repeated clock dispatch throughput, retry rates and continuous stream uptime are unmeasured.
+
+## P0 security and shared Devnet follow-up
+
+The security release required and passed the GitHub web and security gates. The follow-up suite passed 1,048 tests with seven opt-in live judge tests skipped. Chromium at 1440 px and 390 px loaded five production routes with the expected headers and no browser errors, enforced CSP violations or horizontal overflow. The guided demo passed 30 automated axe rules on each viewport. The isolated ZAP baseline reported two medium inline CSP findings. [Security checks](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48784251083) · [Security scope and tests](PENETRATION_TEST_REPORT.md)
+
+The exact locked SBPF v3 release passed 50 isolated cases, including an escrow conservation test across nine amounts. Devnet finalized the upgrade at slot 531906453. Finalized RPC verified new create, submit, approve, refund and held-task evidence. The HOLD case retained 1.00 test USDC in escrow. [Transaction evidence](DEVNET_LIVENESS_RELEASE.md)
