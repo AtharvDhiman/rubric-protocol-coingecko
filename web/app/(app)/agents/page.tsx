@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ScoutControls } from "@/components/ScoutControls";
 import { ScoutRefresh } from "@/components/ScoutRefresh";
 import { ScoutEvidence, type ScoutEvidenceRow } from "@/components/ScoutEvidence";
+import { explorerTxUrl } from "@/lib/env";
 import { readScoutDashboard } from "@/lib/server/scout-dashboard";
 
 export const dynamic = "force-dynamic";
@@ -52,20 +53,24 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       <p>Last completed {data.agent?.lastRunAt?.toISOString() ?? "Pending"} · Next scheduled window {data.agent?.paused ? "Paused" : data.agent ? nextWindow(data.agent.nextRunAt) : "First scheduled run"}</p>
       <p>{heartbeatStatus(data.heartbeat)}{data.heartbeat?.completedAt ? ` · ${data.heartbeat.completedAt.toISOString()} · ${data.heartbeat.runs} of ${data.heartbeat.due} due watchlists checked` : ""}</p>
       <dl className="scout-metrics">
-        <div><dt>Token observations</dt><dd>{data.analyzed}</dd></div>
-        <div><dt>Distinct discovered tokens</dt><dd>{data.discovered}</dd></div>
-        <div><dt>Successful recent runs</dt><dd>{data.recentSuccesses} / {data.recentAttempts}</dd></div>
+        <div><dt>Token observations</dt><dd>{data.tokenCounts.observations}</dd></div>
+        <div><dt>Distinct tokens analyzed</dt><dd>{data.tokenCounts.analyzed}</dd></div>
+        <div><dt>Distinct discovered tokens</dt><dd>{data.tokenCounts.discovered}</dd></div>
+        <div><dt>Recent run success</dt><dd>{data.recentAttempts ? `${data.recentSuccesses} / ${data.recentAttempts}` : "Awaiting a result"}</dd></div>
         <div><dt>Completed research runs</dt><dd>{data.complete}</dd></div>
         <div><dt>Failed runs</dt><dd>{data.failed}</dd></div>
         <div><dt>Observations with alerts</dt><dd>{data.riskEvents}</dd></div>
-        <div><dt>Public watched mints</dt><dd>{data.agent?.watchlist.length ?? 0}</dd></div>
+        <div><dt>Active public watchlist rules</dt><dd>{data.agent && !data.agent.paused ? data.agent.watchlist.length : 0}</dd></div>
         <div><dt>Metered CoinGecko attempts today / month</dt><dd>{data.dayCalls} / {data.monthCalls}</dd></div>
-        {data.states.map(row => <div key={row.state}><dt>{row.state === "SETTLED" ? "Paid verdicts" : row.state === "REFUNDED" ? "Refund verdicts" : "Held verdicts"}</dt><dd>{row._count.id}</dd></div>)}
+        <div><dt>Finalized escrow verdicts</dt><dd>{data.approved + data.rejected}</dd></div>
+        <div><dt>Approved payouts</dt><dd>{data.approved}</dd></div>
+        <div><dt>Rejected and refunded</dt><dd>{data.rejected}</dd></div>
+        <div><dt>Currently held verdicts</dt><dd>{data.held}</dd></div>
       </dl>
     </section> : <p role="status">Live activity storage is unavailable on this deployment.</p>}
     {data && <section className="app-card">
       <h2>CoinGecko request budget</h2>
-      <p>{data.dayCalls} of {data.limits.daily} UTC day requests reserved · {data.monthCalls} of {data.limits.monthly} UTC month requests reserved.</p>
+      <p>{Math.max(0, data.limits.daily - data.dayCalls)} of {data.limits.daily} application requests remaining today · {Math.max(0, data.limits.monthly - data.monthCalls)} of {data.limits.monthly} this UTC month.</p>
       <p>These are Rubric application counters. They include requests reserved before sending.</p>
       <details><summary>Today’s requests by endpoint</summary>
         {data.endpoints.length ? <ul>{data.endpoints.map(endpoint => (
@@ -90,12 +95,17 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       <ScoutEvidence items={leaderboard} />
     </section>
     <section className="app-card" aria-labelledby="execution-history"><h2 id="execution-history">Execution history</h2>
-      {data?.runs.length ? <ul>{data.runs.map(run => <li key={run.id}><time>{run.startedAt.toISOString()}</time> · {run.slot.startsWith("manual:") ? "Manual trigger" : "Scheduled trigger"} · {run.status} · attempt {run.attempts}
+      {data?.runs.length ? <ul>{data.runs.map(run => <li key={run.id}><time>{run.startedAt.toISOString()}</time> · {run.slot.startsWith("manual:") ? "Manual research" : "Cron handler"} · {run.status} · attempt {run.attempts}
         {run.finishedAt ? ` · ${((run.finishedAt.getTime() - run.startedAt.getTime()) / 1000).toFixed(1)}s` : ""}
         {run.errorCode ? ` · ${run.errorCode}` : ""}{run.retryAt ? ` · eligible again ${run.retryAt.toISOString()}` : ""}</li>)}</ul> : <p>No matching runs.</p>}
     </section>
     <section className="app-card" id="verdicts"><h2>Public verdict log</h2>
-      <ul>{data?.verdicts.map(task => <li key={task.id}><Link href={`/task/${task.id}`}>{task.title}</Link> · {task.state}</li>)}</ul>
+      {data?.verdicts.length ? <ul>{data.verdicts.map(task => <li key={task.id}>
+        <Link href={`/task/${task.id}`}>{task.title}</Link> · {task.state}
+        {task.decidedAt && <> · <time dateTime={task.decidedAt.toISOString()}>{task.decidedAt.toISOString()}</time></>}
+        {task.verdictReasoningHash && <> · <a href={`/api/tasks/${task.id}/evidence`}>Evidence</a></>}
+        {task.txSettle && <> · <a href={explorerTxUrl(task.txSettle)}>Solana Explorer</a></>}
+      </li>)}</ul> : <p>No matching verdicts.</p>}
     </section>
     <ScoutControls />
   </article>;

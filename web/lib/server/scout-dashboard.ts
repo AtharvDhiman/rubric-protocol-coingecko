@@ -18,13 +18,12 @@ export async function readScoutDashboard(filters: { mint?: string; from?: Date; 
   };
   const statuses = ["succeeded", "running", "failed", "retry"];
   const tasks = { NOT: SAMPLE_ROW_WHERE, txSubmit: { not: null }, OR: [
-    { state: "SETTLED" as const, txSettle: { not: null } },
-    { state: "REFUNDED" as const, txSettle: { not: null } },
-    { state: "HELD" as const, verdictReasoningHash: { not: null } },
+    { state: { in: ["SETTLED" as const, "REFUNDED" as const] }, txSettle: { not: null }, verdictReasoningHash: { not: null } },
+    { state: "HELD" as const, decidedAt: { not: null } },
   ] };
   const day = new Date().toISOString().slice(0, 10);
   const prefix = `endpoint:${day}:`;
-  const [agent, runs, snapshots, riskEvents, verdicts, analyzed, complete, failed, states, daily, monthly, discovered, recent, heartbeat, endpoints] = await Promise.all([
+  const [agent, runs, snapshots, riskEvents, verdicts, complete, failed, states, daily, monthly, tokens, recent, heartbeat, endpoints] = await Promise.all([
     prisma.marketAgent.findUnique({ where: { id: PUBLIC_SCOUT } }),
     prisma.marketRun.findMany({ where: {
       agentId: PUBLIC_SCOUT, startedAt: range,
@@ -32,27 +31,34 @@ export async function readScoutDashboard(filters: { mint?: string; from?: Date; 
     }, orderBy: [{ startedAt: "desc" }, { id: "desc" }], take: 20 }),
     prisma.marketSnapshot.findMany({ where: snapshotWhere, orderBy: { observedAt: "desc" }, take: 40 }),
     prisma.marketSnapshot.count({ where: { run: { agentId: PUBLIC_SCOUT }, alerts: { isEmpty: false } } }),
-    prisma.task.findMany({ where: tasks, orderBy: { decidedAt: "desc" }, take: 20,
+    prisma.task.findMany({ where: { ...tasks, decidedAt: range }, orderBy: [{ decidedAt: "desc" }, { id: "desc" }], take: 20,
       select: { id: true, title: true, state: true, txSettle: true, decidedAt: true, verdictReasoningHash: true } }),
-    prisma.marketSnapshot.count({ where: { run: { agentId: PUBLIC_SCOUT } } }),
     prisma.marketRun.count({ where: { agentId: PUBLIC_SCOUT, status: "succeeded" } }),
     prisma.marketRun.count({ where: { agentId: PUBLIC_SCOUT, status: "failed" } }),
     prisma.task.groupBy({ by: ["state"], where: tasks, _count: { id: true } }),
     prisma.coinGeckoUsage.findUnique({ where: { key: `day:${day}` } }),
     prisma.coinGeckoUsage.findUnique({ where: { key: `month:${day.slice(0, 7)}` } }),
-    prisma.$queryRaw<{ count: number }[]>`
-      SELECT COUNT(DISTINCT snapshot."mint")::int AS "count"
+    prisma.$queryRaw<{ observations: number; analyzed: number; discovered: number }[]>`
+      SELECT COUNT(*)::int AS "observations",
+        COUNT(DISTINCT snapshot."mint")::int AS "analyzed",
+        (COUNT(DISTINCT snapshot."mint") FILTER (
+          WHERE snapshot."evidence"->'pool'->>'discovery' IN ('new','trending')
+        ))::int AS "discovered"
       FROM "MarketSnapshot" AS snapshot
       INNER JOIN "MarketRun" AS run ON run."id" = snapshot."runId"
-      WHERE run."agentId" = ${PUBLIC_SCOUT} AND snapshot."evidence"->'pool'->>'discovery' IN ('new','trending')
+      WHERE run."agentId" = ${PUBLIC_SCOUT}
     `,
-    prisma.marketRun.findMany({ where: { agentId: PUBLIC_SCOUT, status: { in: ["succeeded", "retry", "failed"] } },
+    prisma.marketRun.findMany({ where: { agentId: PUBLIC_SCOUT, status: { in: ["succeeded", "failed"] } },
       orderBy: { startedAt: "desc" }, take: 30, select: { status: true } }),
     prisma.scoutHeartbeat.findUnique({ where: { id: SCOUT_HEARTBEAT } }),
     prisma.coinGeckoUsage.findMany({ where: { key: { startsWith: prefix } }, orderBy: { key: "asc" }, select: { key: true, count: true } }),
   ]);
-  return { agent, runs, snapshots, riskEvents, verdicts, analyzed, complete, failed, states, heartbeat,
+  const approved = states.find(row => row.state === "SETTLED")?._count.id ?? 0;
+  const rejected = states.find(row => row.state === "REFUNDED")?._count.id ?? 0;
+  const held = states.find(row => row.state === "HELD")?._count.id ?? 0;
+  return { agent, runs, snapshots, riskEvents, verdicts, complete, failed, approved, rejected, held, heartbeat,
+    tokenCounts: tokens[0] ?? { observations: 0, analyzed: 0, discovered: 0 },
     limits: coinGeckoAppLimits(), endpoints: endpoints.map(row => ({ kind: row.key.slice(prefix.length), attempts: row.count })),
-    dayCalls: daily?.count ?? 0, monthCalls: monthly?.count ?? 0, discovered: discovered[0]?.count ?? 0,
+    dayCalls: daily?.count ?? 0, monthCalls: monthly?.count ?? 0,
     recentAttempts: recent.length, recentSuccesses: recent.filter(run => run.status === "succeeded").length };
 }

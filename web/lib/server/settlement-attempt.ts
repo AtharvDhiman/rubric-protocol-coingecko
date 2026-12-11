@@ -65,7 +65,8 @@ export async function reconcileSettlementAttempt(task: Pick<Task, "id" | "creato
   ]);
   const value = signatureStatus.value;
   const terminal = account?.state === "settled" || account?.state === "refunded";
-  if (terminal && value?.confirmationStatus === "finalized" && !value.err &&
+  if (account?.state === (attempt.approved ? "settled" : "refunded") &&
+      value?.confirmationStatus === "finalized" && !value.err &&
       account.reasoningHashHex === attempt.reasoningHash &&
       account.approved === attempt.approved && account.confidence === attempt.confidence &&
       hashVerdictHex(attempt.published) === attempt.reasoningHash && attempt.published !== null) {
