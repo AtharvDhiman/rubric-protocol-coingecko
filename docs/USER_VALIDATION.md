@@ -33,4 +33,4 @@ Return this template to the owner or open a public [GitHub issue](https://github
 | --- | ---: | ---: | ---: | --- | --- | --- |
 | | | | | | | |
 
-No independent user feedback has been collected for this round. Staff checks and fixture tests are recorded separately in [the test report](TEST_REPORT.md).
+The owner confirmed no independent testers are currently available. No independent feedback has been collected for this round. Staff checks and fixture tests are recorded separately in [the test report](TEST_REPORT.md).

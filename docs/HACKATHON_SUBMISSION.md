@@ -20,7 +20,7 @@ The listing deadline is 15 December 2026 at 23:59:59 UTC, which is 16 December a
 
 | Dimension | Assessment |
 | --- | --- |
-| Agent autonomy | The Vercel fallback completed a due public run and now registers eight separate daily windows. Signed GitHub dispatch is configured for 15-minute windows. The public history distinguishes real dispatch from completed due work. |
+| Agent autonomy | The active 30-minute Vercel schedule and legacy fallback supplied four unattended dispatches in the verified sample. The fallback completed two scheduled public research jobs. The public history distinguishes real dispatch from completed due work. |
 | CoinGecko utilization | New and trending pools, token detail, holders, OHLCV and pool trades feed distinct decisions. |
 | Solana integration | Real signed escrow, independent mint-authority reads, finalized payout and refund, and verified on-chain digests. |
 | Innovation and usefulness | Connects a discovery report to an inspectable acceptance condition that a team can seal with funded work. |
@@ -41,5 +41,5 @@ The generic escrow program, general-purpose verifier and original Rubric applica
 | Real market verification, automation and replay | `367eb6a`, `823859b`, `20d581c`, `165291f`, `5928391`, `a5dde18`, `cac8923`, `153c80e`, `92d8893`, `afa997d` |
 | Signed clock dispatch, guided workflows and follow-up hardening | `467eb0f`, `6d5aea8`, `2bb17fb`, `23a0aa8`, `9557d2a`, `f74ff91`, `7e79725`, `a038efd` |
 
-The [competitive re-audit](ULTIMATE_HACKATHON_AUDIT.md) gives the current 9.0/10 assessment and traces each verified result. [Full upgrade tracker](FINAL_COMPETITIVE_UPGRADE_TRACKER.md)
+The [competitive re-audit](ULTIMATE_HACKATHON_AUDIT.md) gives the current 9.1/10 assessment and traces each verified result. [Full upgrade tracker](FINAL_COMPETITIVE_UPGRADE_TRACKER.md)
 The competitive follow-up shipped in 3aac575, b5fd4da, 0d045fc, 24ace31 and 809910c. It added scheduler evidence, monitoring controls, risk research, optional workers and signed reviewer attestations. [Eligible December history](https://github.com/AtharvDhiman/rubric-protocol-coingecko/commits/main/)
