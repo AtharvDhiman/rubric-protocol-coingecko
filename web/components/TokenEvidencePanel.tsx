@@ -43,7 +43,9 @@ export function TokenEvidencePanel({ evidence }: { evidence?: TokenEvidence }) {
               </tr>)}</tbody>
             </table>
           </details>
-          <p>Price data by <a href="https://www.coingecko.com">CoinGecko</a> · <a href={history.sourceUrl}>Token chart</a></p>
+          <p>Price data by <a href="https://www.coingecko.com">CoinGecko</a>
+            {history.sourcePlan === "demo" && " Demo"} · <a href={history.sourceUrl}>{history.poolAddress ? "Pool chart" : "Token chart"}</a>
+          </p>
         </> : <p>Daily closes unavailable for this token.</p>}
       </section>
       <section className="app-card app-card--tint">

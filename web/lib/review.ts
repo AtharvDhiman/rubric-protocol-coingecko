@@ -21,6 +21,16 @@ import { normalizeText, sha256Bytes, stableStringify, toHex } from "./hash";
 export const MAX_REASON_LENGTH = 400;
 export const MAX_SUMMARY_LENGTH = 600;
 
+export function validateReviewHoldReason(raw: unknown) {
+  if (typeof raw !== "string") return null;
+  const reason = normalizeText(raw);
+  return reason.length > 0 && reason.length <= MAX_SUMMARY_LENGTH ? reason : null;
+}
+
+export function reviewHoldHash(reason: string): string {
+  return toHex(sha256Bytes(stableStringify({ v: 1, hold: reason })));
+}
+
 /**
  * The confidence recorded on a human ruling. A person is not a model with an
  * uncertainty to report: they rule, or they do not. 100 also keeps the existing screens
@@ -128,13 +138,19 @@ export function reviewAuthMessage(params: {
   reviewerAddress: string;
   decisionHash: string;
   issuedAt: string;
+  kind?: "hold";
 }): string {
+  const intro = params.kind === "hold"
+    ? ["Rubric: record a human HOLD", "", "This publishes your reason and wallet address. This action moves no escrow."]
+    : [
+      "Rubric: authorise a human ruling",
+      "",
+      "This signs a ruling onto a held task. It moves no funds from your wallet,",
+      "but the ruling will release or refund the escrowed bounty, and it is public",
+      "and names you.",
+    ];
   return [
-    "Rubric: authorise a human ruling",
-    "",
-    "This signs a ruling onto a held task. It moves no funds from your wallet,",
-    "but the ruling will release or refund the escrowed bounty, and it is public",
-    "and names you.",
+    ...intro,
     "",
     `Task:         ${params.taskId}`,
     `Reviewer:     ${params.reviewerAddress}`,

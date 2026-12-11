@@ -57,7 +57,7 @@ export function retryAfterMs(value: string | null, now: number) {
   return Number.isFinite(delay) ? Math.max(0, Math.min(86_400_000, delay)) : 0;
 }
 
-async function reserve(kind: Kind, now: Date) {
+async function reserve(kind: Kind, provider: Provider, now: Date) {
   if (process.env.NODE_ENV === "test" || !process.env.DATABASE_URL) return;
   const date = now.toISOString().slice(0, 10);
   const limits = coinGeckoAppLimits();
@@ -69,11 +69,19 @@ async function reserve(kind: Kind, now: Date) {
     if (cooldown?.blockedUntil && cooldown.blockedUntil > now) {
       throw new CoinGeckoError(429, cooldown.blockedUntil.getTime() - now.getTime());
     }
-    for (const [key, limit, resetsAt] of [
-      [`month:${date.slice(0, 7)}`, allowed(limits.monthly), Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)],
+    const month = `month:${date.slice(0, 7)}`;
+    const minute = `minute:${now.toISOString().slice(0, 16)}`;
+    const nextMonth = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+    const nextMinute = (Math.floor(now.getTime() / 60_000) + 1) * 60_000;
+    const reservations: [string, number, number][] = [
+      [month, allowed(limits.monthly), nextMonth],
       [`day:${date}`, allowed(limits.daily), Date.parse(date) + 86_400_000],
-      [`minute:${now.toISOString().slice(0, 16)}`, allowed(limits.minute), (Math.floor(now.getTime() / 60_000) + 1) * 60_000],
-    ] as const) {
+      [minute, allowed(limits.minute), nextMinute],
+    ];
+    if (provider === "demo") {
+      reservations.push([`demo:${month}`, 2500, nextMonth], [`demo:${minute}`, 15, nextMinute]);
+    }
+    for (const [key, limit, resetsAt] of reservations) {
       const rows = await tx.$queryRaw<{ count: number }[]>`
         INSERT INTO "CoinGeckoUsage" ("key","count") VALUES (${key},1)
         ON CONFLICT ("key") DO UPDATE SET "count" = "CoinGeckoUsage"."count" + 1
@@ -94,13 +102,18 @@ async function request(path: string, kind: Kind, provider: Provider): Promise<Co
   if (!secret) throw new CoinGeckoError(503);
   if (upstreamRetryAt > Date.now()) throw new CoinGeckoError(429, upstreamRetryAt - Date.now());
   const endpoint = `${origins[provider]}/api/v3${path}`;
-  await reserve(kind, new Date());
-  const response = await fetch(endpoint, {
-    headers: { [provider === "pro" ? "x-cg-pro-api-key" : "x-cg-demo-api-key"]: secret, accept: "application/json" },
-    cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(10_000),
-  });
+  await reserve(kind, provider, new Date());
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      headers: { [provider === "pro" ? "x-cg-pro-api-key" : "x-cg-demo-api-key"]: secret, accept: "application/json" },
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new CoinGeckoError(502);
+  }
   if (!response.ok) {
     const now = Date.now();
     const delay = retryAfterMs(response.headers.get("retry-after"), now) || (response.status === 429 ? 60_000 : 0);
@@ -115,7 +128,7 @@ async function request(path: string, kind: Kind, provider: Provider): Promise<Co
     }
     throw new CoinGeckoError(response.status, delay);
   }
-  const data: unknown = await response.json();
+  const data: unknown = await response.json().catch(() => { throw new CoinGeckoError(502); });
   return { data, endpoint, retrievedAt: new Date().toISOString(), sourcePlan: provider, delivery: "fresh-rest" };
 }
 
@@ -133,10 +146,31 @@ async function requestWithCapability(path: string, kind: Kind) {
   try {
     return await request(path, kind, "pro");
   } catch (error) {
-    if (!(error instanceof CoinGeckoError) || ![401, 403].includes(error.status)) throw error;
-    if (canFallback || premiumKinds.has(kind)) restrictedUntil.set(kind, Date.now() + 15 * 60_000);
-    if (!canFallback) throw error;
-    return request(path, kind, "demo");
+    if (!(error instanceof CoinGeckoError)) throw error;
+    const denied = error.status === 401 || error.status === 403;
+    const unavailable = [500, 502, 503, 504].includes(error.status);
+    if (denied && premiumKinds.has(kind)) restrictedUntil.set(kind, Date.now() + 15 * 60_000);
+    if (!canFallback || (!denied && !unavailable)) throw error;
+    const observation = await request(path, kind, "demo");
+    restrictedUntil.set(kind, Date.now() + (denied ? 15 * 60_000 : 30_000));
+    return observation;
+  }
+}
+
+export async function checkCoinGeckoDemoRest() {
+  if (!coinGeckoServiceProfile().fallbackConfigured) return { status: "unconfigured" } as const;
+  const mint = "So11111111111111111111111111111111111111112";
+  try {
+    const sample = await request("/onchain/networks/solana/tokens/" + mint, "token", "demo");
+    const data = sample.data as { data?: { attributes?: { address?: unknown } } } | null;
+    if (data?.data?.attributes?.address !== mint) return { status: "unavailable" } as const;
+    return { status: "observed", sourcePlan: sample.sourcePlan, endpoint: sample.endpoint, retrievedAt: sample.retrievedAt } as const;
+  } catch (error) {
+    if (error instanceof CoinGeckoError) {
+      const status = error.status === 401 || error.status === 403 ? "denied" : error.status === 429 ? "rate_limited" : "unavailable";
+      return { status, httpStatus: error.status };
+    }
+    return { status: "unavailable" } as const;
   }
 }
 

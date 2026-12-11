@@ -129,8 +129,7 @@ export async function GET(request: Request) {
       poolCoverage,
       riskFlags,
       indicators: [...marketRiskIndicators({ source: observation.endpoint, observedAt: fetchedAt,
-          historySource: observation.endpoint.split("/solana/")[0] + "/solana/" +
-          (evidence?.history?.poolAddress ? "pools/" + evidence.history.poolAddress : "tokens/" + mint) + "/ohlcv/day",
+          historySource: evidence.history?.endpoint,
         liquidity, volume, prices: pools.map(entry => entry.tokenPriceUsd), leadingShare: poolCoverage.leadingSharePct,
         measuredPools: poolCoverage.counted, listedPools: new Set(poolIds.slice(0, 5).map(entry => entry.id)).size,
         days: evidence?.history?.days ?? [],

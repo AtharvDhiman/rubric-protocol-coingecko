@@ -30,7 +30,9 @@ import {
   decisionApproves,
   decisionHash,
   reviewAuthMessage,
+  reviewHoldHash,
   validateDecision,
+  validateReviewHoldReason,
 } from "@/lib/review";
 
 type Choice = "" | "pass" | "fail";
@@ -46,6 +48,8 @@ export function ReviewPanel({ taskId, clauses }: { taskId: string; clauses: stri
   const [choices, setChoices] = useState<Choice[]>(() => clauses.map(() => ""));
   const [reasons, setReasons] = useState<string[]>(() => clauses.map(() => ""));
   const [summary, setSummary] = useState("");
+  const [mode, setMode] = useState<"settlement" | "hold">("settlement");
+  const [holdReason, setHoldReason] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -86,13 +90,23 @@ export function ReviewPanel({ taskId, clauses }: { taskId: string; clauses: stri
       setProblem("Connect a reviewer wallet that can sign messages.");
       return;
     }
-    if (!allMarked) {
-      setProblem("Rule on every clause: mark each one as passing or failing.");
-      return;
-    }
-    if (!parsed.ok) {
-      setProblem(parsed.error);
-      return;
+    const reason = validateReviewHoldReason(holdReason);
+    let signedBody: { kind: "hold"; reason: string } | { decision: typeof raw };
+    let rulingHash: string;
+    if (mode === "hold") {
+      if (!reason) {
+        setProblem("Enter a public reason for keeping the escrow on HOLD.");
+        return;
+      }
+      signedBody = { kind: "hold", reason };
+      rulingHash = reviewHoldHash(reason);
+    } else {
+      if (!allMarked || !parsed.ok) {
+        setProblem(allMarked && !parsed.ok ? parsed.error : "Mark every clause as passing or failing.");
+        return;
+      }
+      signedBody = { decision: parsed.value };
+      rulingHash = decisionHash(parsed.value);
     }
 
     const reviewerAddress = publicKey.toBase58();
@@ -103,7 +117,10 @@ export function ReviewPanel({ taskId, clauses }: { taskId: string; clauses: stri
     try {
       signature = await signMessage(
         new TextEncoder().encode(
-          reviewAuthMessage({ taskId, reviewerAddress, decisionHash: decisionHash(parsed.value), issuedAt })
+          reviewAuthMessage({
+            taskId, reviewerAddress, decisionHash: rulingHash, issuedAt,
+            kind: "kind" in signedBody ? signedBody.kind : undefined,
+          })
         )
       );
     } catch {
@@ -119,7 +136,7 @@ export function ReviewPanel({ taskId, clauses }: { taskId: string; clauses: stri
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           reviewerAddress,
-          decision: parsed.value,
+          ...signedBody,
           proof: { signature: bs58.encode(signature), issuedAt },
         }),
       });
@@ -143,7 +160,8 @@ export function ReviewPanel({ taskId, clauses }: { taskId: string; clauses: stri
   if (phase === "done") {
     return (
       <p role="status" style={{ fontSize: 14, color: "var(--text-2)", marginTop: 32 }}>
-        <strong>Ruling recorded.</strong> It has been published and the escrow has been settled.
+        {mode === "hold" ? "Signed HOLD recorded. This action moved no escrow." :
+          "Signed ruling recorded. The escrow has been settled."}
       </p>
     );
   }
@@ -155,74 +173,115 @@ export function ReviewPanel({ taskId, clauses }: { taskId: string; clauses: stri
     >
       <div className="label">REVIEW THIS HELD TASK</div>
       <p style={{ fontSize: 14, color: "var(--text-2)", marginTop: 12 }}>
-        You are a reviewer. Rule on each sealed clause below, with a reason. The outcome follows
-        from your rulings: the work is approved only if every clause passes. Your ruling is final,
-        it releases or refunds the escrow, and it is published with your wallet address. A
-        reviewer cannot rule on a task they posted or worked on.
+        A signed ruling is published with your wallet address. You cannot review a task you posted or worked on.
       </p>
+      <label htmlFor="review-mode" className="label" style={{ display: "block", marginTop: 16 }}>
+        REVIEW ACTION
+      </label>
+      <select
+        id="review-mode"
+        className="field"
+        value={mode}
+        disabled={busy}
+        onChange={(event) => {
+          setMode(event.target.value === "hold" ? "hold" : "settlement");
+          setProblem(null);
+        }}
+        style={{ marginTop: 8 }}
+      >
+        <option value="settlement">Settle based on the sealed clauses</option>
+        <option value="hold">Record a signed HOLD</option>
+      </select>
 
-      {clauses.map((clause, i) => (
-        <div key={i} style={{ marginTop: 24 }}>
-          <div style={{ fontSize: 14 }}>
-            <span className="data">{String(i + 1).padStart(2, "0")}</span> {clause}
-          </div>
-          <label htmlFor={`verdict-${i}`} className="label" style={{ display: "block", marginTop: 12 }}>
-            CLAUSE {i + 1} RULING
-          </label>
-          <select
-            id={`verdict-${i}`}
-            className="field"
-            value={choices[i]}
-            disabled={busy}
-            onChange={(event) =>
-              setChoices((prev) => prev.map((c, j) => (j === i ? (event.target.value as Choice) : c)))
-            }
-            style={{ marginTop: 8 }}
-          >
-            <option value="">Not ruled on</option>
-            <option value="pass">Passes</option>
-            <option value="fail">Fails</option>
-          </select>
-          <label htmlFor={`reason-${i}`} className="label" style={{ display: "block", marginTop: 12 }}>
-            REASON (PUBLIC)
+      {mode === "hold" ? (
+        <>
+          <p style={{ fontSize: 14, color: "var(--text-2)", marginTop: 12 }}>
+            Publish why you are leaving the escrow on hold. This signature moves no escrow. Future review and the reclaim deadline still apply.
+          </p>
+          <label htmlFor="review-hold-reason" className="label" style={{ display: "block", marginTop: 16 }}>
+            HOLD REASON (PUBLIC)
           </label>
           <textarea
-            id={`reason-${i}`}
+            id="review-hold-reason"
             className="field field-clause"
-            rows={2}
-            maxLength={MAX_REASON_LENGTH}
-            value={reasons[i]}
+            rows={3}
+            maxLength={MAX_SUMMARY_LENGTH}
+            value={holdReason}
             disabled={busy}
-            onChange={(event) =>
-              setReasons((prev) => prev.map((r, j) => (j === i ? event.target.value : r)))
-            }
-            placeholder="Cite what in the submission drove this ruling."
+            onChange={(event) => setHoldReason(event.target.value)}
+            placeholder="Explain what evidence is missing or needs confirmation."
             style={{ marginTop: 8, overflow: "auto" }}
           />
-        </div>
-      ))}
+        </>
+      ) : (
+        <>
+          <p style={{ fontSize: 14, color: "var(--text-2)", marginTop: 12 }}>
+            Rule on each sealed clause. Every clause must pass to pay the worker. A failed clause refunds the poster once all settlement checks pass.
+          </p>
+          {clauses.map((clause, i) => (
+            <div key={i} style={{ marginTop: 24 }}>
+              <div style={{ fontSize: 14 }}>
+                <span className="data">{String(i + 1).padStart(2, "0")}</span> {clause}
+              </div>
+              <label htmlFor={`verdict-${i}`} className="label" style={{ display: "block", marginTop: 12 }}>
+                CLAUSE {i + 1} RULING
+              </label>
+              <select
+                id={`verdict-${i}`}
+                className="field"
+                value={choices[i]}
+                disabled={busy}
+                onChange={(event) =>
+                  setChoices((prev) => prev.map((c, j) => (j === i ? (event.target.value as Choice) : c)))
+                }
+                style={{ marginTop: 8 }}
+              >
+                <option value="">Not ruled on</option>
+                <option value="pass">Passes</option>
+                <option value="fail">Fails</option>
+              </select>
+              <label htmlFor={`reason-${i}`} className="label" style={{ display: "block", marginTop: 12 }}>
+                REASON (PUBLIC)
+              </label>
+              <textarea
+                id={`reason-${i}`}
+                className="field field-clause"
+                rows={2}
+                maxLength={MAX_REASON_LENGTH}
+                value={reasons[i]}
+                disabled={busy}
+                onChange={(event) =>
+                  setReasons((prev) => prev.map((r, j) => (j === i ? event.target.value : r)))
+                }
+                placeholder="Cite what in the submission drove this ruling."
+                style={{ marginTop: 8, overflow: "auto" }}
+              />
+            </div>
+          ))}
 
-      <label htmlFor="review-summary" className="label" style={{ display: "block", marginTop: 24 }}>
-        SUMMARY (PUBLIC)
-      </label>
-      <textarea
-        id="review-summary"
-        className="field field-clause"
-        rows={3}
-        maxLength={MAX_SUMMARY_LENGTH}
-        value={summary}
-        disabled={busy}
-        onChange={(event) => setSummary(event.target.value)}
-        placeholder="Two sentences at most, addressed to the poster and the worker."
-        style={{ marginTop: 8, overflow: "auto" }}
-      />
+          <label htmlFor="review-summary" className="label" style={{ display: "block", marginTop: 24 }}>
+            SUMMARY (PUBLIC)
+          </label>
+          <textarea
+            id="review-summary"
+            className="field field-clause"
+            rows={3}
+            maxLength={MAX_SUMMARY_LENGTH}
+            value={summary}
+            disabled={busy}
+            onChange={(event) => setSummary(event.target.value)}
+            placeholder="Two sentences at most, addressed to the poster and the worker."
+            style={{ marginTop: 8, overflow: "auto" }}
+          />
 
-      {preview && (
-        <p style={{ fontSize: 14, marginTop: 20 }}>
-          <strong>
-            As marked, this ruling {preview === "approve" ? "APPROVES the work and pays the worker" : "REJECTS the work and refunds the poster"}.
-          </strong>
-        </p>
+          {preview && (
+            <p style={{ fontSize: 14, marginTop: 20 }}>
+              <strong>
+                As marked, this ruling {preview === "approve" ? "APPROVES the work and pays the worker" : "REJECTS the work and refunds the poster"}.
+              </strong>
+            </p>
+          )}
+        </>
       )}
 
       {problem && (
@@ -242,7 +301,7 @@ export function ReviewPanel({ taskId, clauses }: { taskId: string; clauses: stri
           ? "Waiting for your signature…"
           : phase === "submitting"
             ? "Submitting your ruling…"
-            : "Sign and submit ruling"}
+            : mode === "hold" ? "Sign and record HOLD" : "Sign and submit ruling"}
       </button>
 
       {phase === "signing" && (

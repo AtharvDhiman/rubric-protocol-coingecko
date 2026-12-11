@@ -5,7 +5,10 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import bs58 from "bs58";
 
 import { MAX_CLOCK_SKEW_MS } from "@/lib/worker-auth";
-import { decisionHash, reviewAuthMessage, validateDecision, type ReviewProof } from "@/lib/review";
+import {
+  decisionApproves, decisionHash, reviewAuthMessage, reviewerModel, reviewHoldHash,
+  validateDecision, validateReviewHoldReason, type ReviewProof,
+} from "@/lib/review";
 
 /**
  * Proof that a ruling really comes from the reviewer's wallet.
@@ -38,10 +41,11 @@ export function verifyReviewProof(params: {
   reviewerAddress: string;
   decisionHash: string;
   proof: ReviewProof | undefined;
+  kind?: "hold";
   /** Injectable so tests do not depend on the wall clock. */
   now?: number;
 }): ReviewAuthResult {
-  const { taskId, reviewerAddress, decisionHash, proof } = params;
+  const { taskId, reviewerAddress, decisionHash, proof, kind } = params;
   const now = params.now ?? Date.now();
 
   if (!proof || typeof proof.signature !== "string" || typeof proof.issuedAt !== "string") {
@@ -49,7 +53,7 @@ export function verifyReviewProof(params: {
   }
 
   const issued = Date.parse(proof.issuedAt);
-  if (!Number.isFinite(issued)) {
+  if (!Number.isFinite(issued) || (kind === "hold" && new Date(issued).toISOString() !== proof.issuedAt)) {
     return { ok: false, reason: "The signature's timestamp is not a valid date.", status: 400 };
   }
   // Bounded in BOTH directions. A future-dated signature is as suspect as a stale one:
@@ -76,7 +80,7 @@ export function verifyReviewProof(params: {
   }
 
   const message = new TextEncoder().encode(
-    reviewAuthMessage({ taskId, reviewerAddress, decisionHash, issuedAt: proof.issuedAt })
+    reviewAuthMessage({ taskId, reviewerAddress, decisionHash, issuedAt: proof.issuedAt, kind })
   );
 
   let valid = false;
@@ -108,7 +112,33 @@ export function verifyArchivedReviewerAttestation(evidence: unknown, taskId: str
       typeof signature !== "string" || typeof issuedAt !== "string" || rulingHash !== decisionHash(parsed.value)) {
     return { verified: false };
   }
+  const { approved, outcome, model } = evidence as Record<string, unknown>;
+  const expectedApproval = decisionApproves(parsed.value);
+  if (model !== reviewerModel(reviewerAddress) || approved !== expectedApproval ||
+      outcome !== (expectedApproval ? "approved" : "rejected")) return { verified: false };
   const proof = { issuedAt, signature };
   const verified = verifyReviewProof({ taskId, reviewerAddress, decisionHash: rulingHash, proof, now: Date.parse(issuedAt) }).ok;
   return { verified, reviewerAddress, rulingHash, issuedAt };
+}
+
+export function archivedHumanHold(record: {
+  id: string;
+  taskId: string;
+  reviewerAddress: string;
+  reason: string;
+  signature: string;
+  issuedAt: Date;
+  recordedAt: Date;
+}) {
+  const { id, taskId, reviewerAddress, reason, signature, issuedAt, recordedAt } = record;
+  const rulingHash = reviewHoldHash(reason);
+  const verified = validateReviewHoldReason(reason) === reason && verifyReviewProof({
+    taskId, reviewerAddress, decisionHash: rulingHash,
+    proof: { signature, issuedAt: issuedAt.toISOString() },
+    kind: "hold", now: recordedAt.getTime(),
+  }).ok;
+  return {
+    version: 1, outcome: "HOLD", id, taskId, reviewerAddress, reason, rulingHash, signature,
+    issuedAt: issuedAt.toISOString(), recordedAt: recordedAt.toISOString(), verified,
+  } as const;
 }

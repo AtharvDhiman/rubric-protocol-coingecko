@@ -86,11 +86,26 @@ model Task {
   updatedAt DateTime @updatedAt
 
   settlementAttempts SettlementAttempt[]
+  humanReviewHolds HumanReviewHold[]
 
   /// The real identity of a task on-chain is (creator, task_id).
   @@unique([creatorAddress, onchainTaskId])
   @@index([state, createdAt])
   @@index([workerAddress])
+}
+
+/// A public, wallet-signed note recorded while an escrow is held.
+model HumanReviewHold {
+  id              String   @id
+  taskId          String
+  reviewerAddress String
+  reason          String
+  signature       String
+  issuedAt        DateTime
+  recordedAt      DateTime @default(now())
+  task            Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, recordedAt, id])
 }
 
 // Short, renewable-by-expiry claims for automated work across server instances.

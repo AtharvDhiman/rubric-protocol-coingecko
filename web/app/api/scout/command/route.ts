@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { defaultScoutSettings, MARKET_SCHEDULE_MS, type scoutConfigSchema } from "@/lib/market-scout";
 import type { z } from "zod";
 import { scoutCommandMessage, signedCommandSchema } from "@/lib/scout-command";
+import { checkCoinGeckoDemoRest } from "@/lib/server/coingecko-client";
 import { checkCoinGeckoWebSocket, coinGeckoAccountSummary } from "@/lib/server/coingecko-entitlements";
 import { ensurePublicScout, PUBLIC_SCOUT, runMarketScout } from "@/lib/server/market-orchestrator";
 import { isSolanaAddress } from "@/lib/server/market-pools";
@@ -104,8 +105,10 @@ export async function POST(request: Request) {
       return NextResponse.json(result, { status });
     }
     if (command.action === "check_provider") {
-      const [entitlement, webSocket] = await Promise.all([coinGeckoAccountSummary(), checkCoinGeckoWebSocket()]);
-      return NextResponse.json({ entitlement, webSocket, checkedAt: new Date().toISOString() });
+      const [entitlement, webSocket, demoFallback] = await Promise.all([
+        coinGeckoAccountSummary(), checkCoinGeckoWebSocket(), checkCoinGeckoDemoRest(),
+      ]);
+      return NextResponse.json({ entitlement, webSocket, demoFallback, checkedAt: new Date().toISOString() });
     }
     if (command.action === "run_public") {
       const agent = await ensurePublicScout();

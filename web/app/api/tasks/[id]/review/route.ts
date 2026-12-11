@@ -21,13 +21,14 @@
  *   6. prepareRuling: the task is HELD, the chain agrees it is still Submitted, and the
  *      stored clauses and submission are the sealed ones. The same checks as the AI.
  *   7. The outcome goes through the same guards the AI's does.
- *   8. The verifier can settle (cheap), then settle. A failure here leaves the task
- *      exactly as it was; see settleVerdict.
+ *   8. Signed HOLD notes are published as separate receipts after the sealed checks.
+ *      Resolutions proceed to verifier preflight, market guards and settlement.
  */
 
 import { NextResponse } from "next/server";
 import { DEMO_MODE, DEMO_WRITE_MESSAGE } from "@/lib/demo";
 import { prisma, serializeBigInts } from "@/lib/db";
+import { isSampleRow } from "@/lib/sample-data";
 import { applyVerdictGuards } from "@/lib/verifier";
 import {
   REVIEW_CONFIDENCE,
@@ -36,10 +37,12 @@ import {
   decisionHash,
   isReviewer,
   parseReviewers,
+  reviewHoldHash,
   validateDecision,
+  validateReviewHoldReason,
   type ReviewProof,
 } from "@/lib/review";
-import { verifyReviewProof } from "@/lib/server/review-auth";
+import { archivedHumanHold, verifyReviewProof } from "@/lib/server/review-auth";
 import { hashVerdictHex, MAX_CLAUSES } from "@/lib/hash";
 import { readBoundedJson } from "@/lib/server/bounded-json";
 import { clausesRequestCoinGecko, coinGeckoAddressesFromClauses, fetchCoinGeckoSolanaSnapshot } from "@/lib/coingecko-market";
@@ -83,7 +86,7 @@ export async function POST(
   const parsedBody = await readBoundedJson(request, 12_000);
   if (!parsedBody.ok) return json({ error: "Could not read the review request." }, parsedBody.status);
   const body = parsedBody.value;
-  const { reviewerAddress, decision, proof } =
+  const { reviewerAddress, decision, proof, kind, reason } =
     typeof body === "object" && body !== null
       ? (body as Record<string, unknown>)
       : ({} as Record<string, unknown>);
@@ -94,17 +97,24 @@ export async function POST(
   }
 
   // --- 3. Is the ruling complete? ------------------------------------------------
+  if (kind !== undefined && kind !== "hold") return json({ error: "Unknown ruling type." }, 400);
   const candidate = decision as { clauses?: unknown } | null;
   const count = Array.isArray(candidate?.clauses) ? candidate.clauses.length : 0;
-  if (count < 1 || count > MAX_CLAUSES) return json({ error: "The ruling has an invalid clause count." }, 400);
-  const parsed = validateDecision(decision, count);
-  if (!parsed.ok) return json({ error: parsed.error }, 400);
-  const ruling = parsed.value;
+  const holdReason = kind === "hold" ? validateReviewHoldReason(reason) : null;
+  if (kind === "hold" && !holdReason) return json({ error: "Provide a public reason for keeping escrow on HOLD." }, 400);
+  if (kind !== "hold" && (count < 1 || count > MAX_CLAUSES)) return json({ error: "The ruling has an invalid clause count." }, 400);
+  const parsed = kind === "hold" ? null : validateDecision(decision, count);
+  if (parsed && !parsed.ok) return json({ error: parsed.error }, 400);
+  const ruling = parsed?.value;
 
   // --- 4. Does the signature bind THIS task, THIS reviewer and THIS ruling? ------
   const signedProof = proof as ReviewProof | undefined;
-  const rulingHash = decisionHash(ruling);
-  const auth = verifyReviewProof({ taskId: id, reviewerAddress, decisionHash: rulingHash, proof: signedProof });
+  const rulingHash = holdReason ? reviewHoldHash(holdReason) : ruling ? decisionHash(ruling) : null;
+  if (!rulingHash) return json({ error: "The ruling is missing." }, 400);
+  const receivedAt = new Date();
+  const auth = verifyReviewProof({
+    taskId: id, reviewerAddress, decisionHash: rulingHash, proof: signedProof, kind, now: receivedAt.getTime(),
+  });
   if (!auth.ok) return json({ error: auth.reason }, auth.status);
   if (!signedProof) return json({ error: "A signed receipt is required." }, 401);
   const known = await prisma.task.findUnique({
@@ -112,7 +122,7 @@ export async function POST(
     select: { clauses: true, state: true, creatorAddress: true, workerAddress: true },
   });
   if (!known || known.state === "PENDING") return json({ error: "Task not found." }, 404);
-  if (known.clauses.length !== count) return json({ error: "Rule on every sealed clause." }, 400);
+  if (ruling && known.clauses.length !== count) return json({ error: "Rule on every sealed clause." }, 400);
 
   // --- 5. Not your own task. -----------------------------------------------------
   // Cheap, and it stops the accidental and the lazy case. It does not stop a reviewer
@@ -128,6 +138,8 @@ export async function POST(
   const token = await acquireAutomationLease(key);
   if (!token) return json({ error: "Verification is in progress for this task.", code: "VERIFICATION_IN_PROGRESS" }, 409);
   try {
+    if (holdReason) return await recordHumanHold(id, reviewerAddress, holdReason, signedProof, receivedAt);
+    if (!ruling) return json({ error: "The ruling is missing." }, 400);
     const accepted = await prisma.marketCommand.createMany({
       data: { id: "review:" + hashVerdictHex({ id, signature: signedProof.signature }), wallet: reviewerAddress, action: "review" },
       skipDuplicates: true,
@@ -141,6 +153,23 @@ export async function POST(
   }
 }
 
+async function recordHumanHold(id: string, reviewerAddress: string, reason: string, proof: ReviewProof, recordedAt: Date) {
+  const prepared = await prepareRuling(id, { label: "human-hold", onlyState: "HELD" });
+  if (!prepared.ok) return respond(prepared.failure);
+  const { task } = prepared.ready;
+  if (isSampleRow(task)) return json({ error: "Task not found." }, 404);
+  if (reviewerAddress === task.creatorAddress || reviewerAddress === task.workerAddress) {
+    return json({ error: "A reviewer cannot rule on a task they posted or worked on.", code: "CONFLICT_OF_INTEREST" }, 403);
+  }
+  const record = {
+    id: hashVerdictHex({ id, signature: proof.signature }), taskId: id, reviewerAddress, reason,
+    signature: proof.signature, issuedAt: new Date(proof.issuedAt), recordedAt,
+  };
+  const written = await prisma.humanReviewHold.createMany({ data: record, skipDuplicates: true });
+  if (!written.count) return json({ error: "This signed HOLD is already on the record.", code: "REVIEW_REPLAY" }, 409);
+  return json({ outcome: "hold", state: "HELD", receipt: archivedHumanHold(record) }, 201);
+}
+
 async function reviewLockedTask(
   id: string,
   reviewerAddress: string,
@@ -151,6 +180,10 @@ async function reviewLockedTask(
   const prepared = await prepareRuling(id, { label: "review", onlyState: "HELD" });
   if (!prepared.ok) return respond(prepared.failure);
   const { task, creator } = prepared.ready;
+  if (reviewerAddress === task.creatorAddress || reviewerAddress === task.workerAddress) {
+    return json({ error: "A reviewer cannot rule on a task they posted or worked on.", code: "CONFLICT_OF_INTEREST" }, 403);
+  }
+  if (ruling.clauses.length !== task.clauses.length) return json({ error: "Rule on every sealed clause." }, 400);
 
   // --- 7. The outcome is derived, then goes through the AI's own guards. ---------
   const approved = decisionApproves(ruling);
