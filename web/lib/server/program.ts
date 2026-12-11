@@ -35,6 +35,7 @@ import {
   configPda,
   escrowAddress,
   limitsPda,
+  programId,
   taskPda,
   TOKEN_PROGRAM_ID,
 } from "../solana";
@@ -441,28 +442,26 @@ export async function sendVerdict(params: {
   return signature;
 }
 
-/**
- * Verify that a transaction signature really did what the client claims.
- *
- * Used by the confirm endpoints. We never take a client's word that a
- * transaction landed - the whole product is "verify, don't trust", and that has
- * to apply to our own UI too.
- */
-export async function transactionSucceeded(
-  signature: string
-): Promise<{ ok: boolean; reason?: string }> {
-  const connection = serverConnection();
-  const status = await connection.getSignatureStatus(signature, {
-    searchTransactionHistory: true,
+type TaskReceiptInstruction = "create_task" | "submit_work" | "reclaim_expired";
+
+export async function verifyTaskReceipt(signature: string, task: PublicKey, instructionName: TaskReceiptInstruction) {
+  const tx = await serverConnection().getTransaction(signature, {
+    commitment: "confirmed", maxSupportedTransactionVersion: 0,
   });
-  const value = status.value;
-  if (!value) return { ok: false, reason: "Transaction not found on this cluster." };
-  if (value.err) return { ok: false, reason: "Transaction failed on-chain." };
-  const confirmed =
-    value.confirmationStatus === "confirmed" ||
-    value.confirmationStatus === "finalized";
-  if (!confirmed) return { ok: false, reason: "Transaction is not confirmed yet." };
-  return { ok: true };
+  if (!tx) return { ok: false, reason: "Transaction is not confirmed on this cluster yet." };
+  if (!tx.meta || tx.meta.err) return { ok: false, reason: "Transaction failed on-chain." };
+  const instruction = loadIdl().instructions.find(item => item.name === instructionName);
+  const taskIndex = instruction?.accounts.findIndex(account => account.name === "task") ?? -1;
+  if (!instruction || taskIndex < 0) throw new Error("Task receipt instruction is missing from the IDL.");
+  const discriminator = Buffer.from(instruction.discriminator);
+  const id = programId();
+  const message = tx.transaction.message;
+  const keys = message.getAccountKeys({ accountKeysFromLookups: tx.meta.loadedAddresses });
+  const matches = message.compiledInstructions.some(entry =>
+    keys.get(entry.programIdIndex)?.equals(id) &&
+    keys.get(entry.accountKeyIndexes[taskIndex])?.equals(task) &&
+    Buffer.from(entry.data).subarray(0, discriminator.length).equals(discriminator));
+  return matches ? { ok: true } : { ok: false, reason: "Transaction does not contain the requested Rubric instruction for this task." };
 }
 
 export { BN, Transaction };
