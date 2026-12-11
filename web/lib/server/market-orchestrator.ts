@@ -6,6 +6,7 @@ import { acquireAutomationLease, releaseAutomationLease } from "./automation-lea
 import { CoinGeckoError } from "./coingecko-client";
 import { discoverMarketPools, enrichPool, observeWatchedMint } from "./market-pools";
 import { marketNotificationEvents } from "./scout-notifications";
+import { retainScoutHistory } from "./scout-retention";
 
 export const PUBLIC_SCOUT = "public-scout";
 export const SCOUT_LEASE = "market-scout:cron";
@@ -204,11 +205,6 @@ export async function runMarketSchedule(trigger?: ScheduledTrigger) {
     await prisma.scoutHeartbeat.upsert({ where: { id: SCOUT_HEARTBEAT },
       create: { id: SCOUT_HEARTBEAT, startedAt }, update: { startedAt } });
     const publicScout = await ensurePublicScout();
-    const cleanupCutoff = new Date(Date.now() - 7 * 86_400_000);
-    await Promise.all([
-      prisma.marketCommand.deleteMany({ where: { acceptedAt: { lt: cleanupCutoff } } }),
-      prisma.$executeRaw`DELETE FROM "CoinGeckoUsage" WHERE "key" LIKE 'minute:%' AND "key" < ${`minute:${cleanupCutoff.toISOString().slice(0, 16)}`}`,
-    ]);
     const where = { paused: false, nextRunAt: { lte: startedAt } };
     const publicDue = !publicScout.paused && publicScout.nextRunAt <= startedAt;
     const budget = trigger ? tickLimit() : OWNERS_PER_TICK;
@@ -234,6 +230,7 @@ export async function runMarketSchedule(trigger?: ScheduledTrigger) {
     }
     await prisma.scoutHeartbeat.update({ where: { id: SCOUT_HEARTBEAT },
       data: { completedAt: finishedAt, due: count, runs: runs.length } });
+    await retainScoutHistory(startedAt, PUBLIC_SCOUT).catch(() => console.error("[market-scout] retention deferred"));
     return { status: "complete", runs };
   } catch (error) {
     if (trigger && claimed) await prisma.scoutTick.updateMany({ where: { id: trigger.id, outcome: "running" },

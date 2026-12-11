@@ -13,10 +13,10 @@ vi.mock("@/lib/db", () => ({ prisma: {
   marketSnapshot: { createMany: mocks.snapshots }, $transaction: mocks.transaction,
   scoutHeartbeat: { upsert: mocks.heartbeat, update: mocks.heartbeat },
   scoutTick: { createMany: mocks.claim, update: mocks.tick },
-  marketCommand: { deleteMany: mocks.cleanup }, $executeRaw: mocks.cleanup,
 } }));
 vi.mock("./automation-lease", () => ({ acquireAutomationLease: mocks.acquire, releaseAutomationLease: mocks.release }));
 vi.mock("./market-pools", () => ({ discoverMarketPools: mocks.discover, enrichPool: vi.fn(), observeWatchedMint: mocks.watch }));
+vi.mock("./scout-retention", () => ({ retainScoutHistory: mocks.cleanup }));
 import { PUBLIC_SCOUT, runMarketSchedule, runMarketScout } from "./market-orchestrator";
 
 beforeEach(() => {
@@ -26,6 +26,21 @@ beforeEach(() => {
   mocks.unfinished.mockResolvedValue(null);
   mocks.upsert.mockResolvedValue({ id: "run1", slot: "slot", status: "queued", attempts: 0 });
   mocks.discover.mockResolvedValue([]);
+  mocks.cleanup.mockResolvedValue(undefined);
+});
+
+it("keeps a completed dispatch available if optional retention is unavailable", async () => {
+  mocks.publicUpsert.mockResolvedValue({ id: PUBLIC_SCOUT, paused: true, nextRunAt: new Date() });
+  mocks.due.mockResolvedValue([]);
+  mocks.count.mockResolvedValue(0);
+  mocks.cleanup.mockRejectedValueOnce(new Error("retention timeout"));
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    await expect(runMarketSchedule()).resolves.toEqual({ status: "complete", runs: [] });
+    expect(consoleError).toHaveBeenCalledWith("[market-scout] retention deferred");
+  } finally {
+    consoleError.mockRestore();
+  }
 });
 it("prevents provider calls by another invocation that already holds the job lease", async () => {
   mocks.acquire.mockResolvedValueOnce(null);
