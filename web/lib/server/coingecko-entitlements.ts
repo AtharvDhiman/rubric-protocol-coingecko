@@ -1,6 +1,6 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
-import { request } from "node:https";
+import WebSocket from "ws";
+import { streamProtocol, streamSelection } from "../../scripts/market-stream-protocol.mjs";
 import { coinGeckoRequest } from "./coingecko-client";
 
 const accountFields = ["plan", "rate_limit_request_per_minute", "monthly_call_credit",
@@ -15,32 +15,64 @@ export async function coinGeckoAccountSummary() {
     accountFields.includes(key) && (typeof value === "string" || typeof value === "number")));
 }
 
-type Handshake = { status: "accepted" | "denied" | "unavailable" | "unconfigured"; httpStatus?: number };
+type ChannelSample = {
+  channel: string;
+  subject: string;
+  providerAt: string;
+  receivedAt: string;
+  evidence: unknown;
+};
+
+type Handshake = {
+  status: "accepted" | "denied" | "unavailable" | "unconfigured";
+  httpStatus?: number;
+  channelDelivery?: "observed" | "no_sample" | "rejected";
+  sample?: ChannelSample;
+};
+
+const sampleMint = "So11111111111111111111111111111111111111112";
 
 export async function checkCoinGeckoWebSocket(): Promise<Handshake> {
   const apiKey = process.env.COINGECKO_API_KEY;
   if (!apiKey) return { status: "unconfigured" };
-  const key = randomBytes(16).toString("base64");
-  const expected = createHash("sha1").update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
   return new Promise(resolve => {
-    const upstream = request("https://stream.coingecko.com/v1", {
-      signal: AbortSignal.timeout(6_000),
-      headers: {
-        "x-cg-pro-api-key": apiKey, Connection: "Upgrade", Upgrade: "websocket",
-        "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": key,
-      },
+    const socket = new WebSocket("wss://stream.coingecko.com/v1", {
+      headers: { "x-cg-pro-api-key": apiKey },
+      handshakeTimeout: 6_000,
+      maxPayload: 24_000,
+      perMessageDeflate: false,
     });
-    upstream.on("upgrade", (response, socket) => {
-      socket.destroy();
-      resolve({ status: response.statusCode === 101 && response.headers["sec-websocket-accept"] === expected
-        ? "accepted" : "unavailable", httpStatus: response.statusCode });
-    });
-    upstream.on("response", response => {
-      response.destroy();
+    let connected = false;
+    let finished = false;
+
+    function finish(result: Handshake) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(deadline);
+      resolve(result);
+      socket.terminate();
+    }
+
+    const stopWithoutSample = () => finish(connected
+      ? { status: "accepted", httpStatus: 101, channelDelivery: "no_sample" }
+      : { status: "unavailable" });
+    const deadline = setTimeout(stopWithoutSample, 16_000);
+    const selection = streamSelection({ COINGECKO_STREAM_TOKENS: sampleMint });
+    const parse = streamProtocol(
+      selection,
+      (payload: unknown) => socket.send(JSON.stringify(payload)),
+      (sample: ChannelSample) => finish({ status: "accepted", httpStatus: 101, channelDelivery: "observed", sample }),
+      () => finish({ status: "accepted", httpStatus: 101, channelDelivery: "rejected" }),
+    );
+
+    socket.on("open", () => { connected = true; });
+    socket.on("message", parse);
+    socket.on("unexpected-response", (_, response) => {
       const httpStatus = response.statusCode;
-      resolve({ status: httpStatus === 401 || httpStatus === 403 ? "denied" : "unavailable", httpStatus });
+      response.destroy();
+      finish({ status: httpStatus === 401 || httpStatus === 403 ? "denied" : "unavailable", httpStatus });
     });
-    upstream.on("error", () => resolve({ status: "unavailable" }));
-    upstream.end();
+    socket.on("error", stopWithoutSample);
+    socket.on("close", stopWithoutSample);
   });
 }

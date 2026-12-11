@@ -219,7 +219,9 @@ export async function runMarketSchedule(trigger?: ScoutTrigger) {
       OR: [{ expiresAt: null }, { expiresAt: { gt: startedAt } }] };
     const publicDue = !publicScout.paused && !publicScout.archivedAt &&
       (!publicScout.expiresAt || publicScout.expiresAt > startedAt) && publicScout.nextRunAt <= startedAt;
-    const budget = trigger && trigger.source !== "vercel-fallback" ? tickLimit() : OWNERS_PER_TICK;
+    const providerBudget = trigger?.source === "github-schedule" || trigger?.source === "github-rerun" ||
+      trigger?.source === "secondary-clock";
+    const budget = providerBudget ? tickLimit() : OWNERS_PER_TICK;
     const [privateDue, count] = await Promise.all([
       prisma.marketAgent.findMany({ where: { ...where, id: { not: PUBLIC_SCOUT } }, orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],
         take: budget - Number(publicDue), select: { id: true } }),

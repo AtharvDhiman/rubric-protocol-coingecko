@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { DEMO_MODE } from "@/lib/demo";
-import { clockHealth, VERCEL_SCOUT_PERIOD_MS, VERCEL_SCOUT_WINDOW_MS } from "@/lib/scout-clock";
+import { clockHealth, VERCEL_SCHEDULE_JITTER_MS, VERCEL_SCHEDULE_PERIOD_MS, VERCEL_SCOUT_PERIOD_MS, VERCEL_SCOUT_WINDOW_MS } from "@/lib/scout-clock";
 import { SAMPLE_ROW_WHERE } from "@/lib/sample-data";
 import { PUBLIC_SCOUT, SCOUT_HEARTBEAT } from "./market-orchestrator";
 import { coinGeckoAppLimits, coinGeckoServiceProfile } from "./coingecko-client";
@@ -24,7 +24,7 @@ export async function readScoutDashboard(filters: { mint?: string; from?: Date; 
   ] };
   const day = new Date().toISOString().slice(0, 10);
   const prefix = `endpoint:${day}:`;
-  const [agent, runs, snapshots, riskEvents, verdicts, complete, failed, states, daily, monthly, tokens, recent, heartbeat, endpoints, ticks, githubTick, fallbackTick, secondaryTick] = await Promise.all([
+  const [agent, runs, snapshots, riskEvents, verdicts, complete, failed, states, daily, monthly, tokens, recent, heartbeat, endpoints, ticks, githubTick, scheduledTick, fallbackTick, secondaryTick] = await Promise.all([
     prisma.marketAgent.findUnique({ where: { id: PUBLIC_SCOUT } }),
     prisma.marketRun.findMany({ where: {
       agentId: PUBLIC_SCOUT, startedAt: range,
@@ -55,6 +55,7 @@ export async function readScoutDashboard(filters: { mint?: string; from?: Date; 
     prisma.coinGeckoUsage.findMany({ where: { key: { startsWith: prefix } }, orderBy: { key: "asc" }, select: { key: true, count: true } }),
     prisma.scoutTick.findMany({ orderBy: { startedAt: "desc" }, take: 12 }),
     prisma.scoutTick.findFirst({ where: { source: "github-schedule" }, orderBy: { startedAt: "desc" } }),
+    prisma.scoutTick.findFirst({ where: { source: "vercel-schedule" }, orderBy: { startedAt: "desc" } }),
     prisma.scoutTick.findFirst({ where: { source: "vercel-fallback" }, orderBy: { startedAt: "desc" } }),
     prisma.scoutTick.findFirst({ where: { source: "secondary-clock" }, orderBy: { startedAt: "desc" } }),
   ]);
@@ -63,10 +64,11 @@ export async function readScoutDashboard(filters: { mint?: string; from?: Date; 
   const held = states.find(row => row.state === "HELD")?._count.id ?? 0;
   const now = new Date();
   const github = { ...clockHealth(githubTick ?? null, now), last: githubTick };
+  const vercelSchedule = clockHealth(scheduledTick ?? null, now, VERCEL_SCHEDULE_PERIOD_MS, VERCEL_SCHEDULE_JITTER_MS);
   const fallback = { ...clockHealth(fallbackTick ?? null, now, VERCEL_SCOUT_PERIOD_MS, VERCEL_SCOUT_WINDOW_MS), last: fallbackTick };
   const secondary = { ...clockHealth(secondaryTick ?? null, now), last: secondaryTick,
     configured: Boolean(process.env.SCOUT_WORKER_SECRET) };
-  return { agent, runs, snapshots, riskEvents, verdicts, complete, failed, approved, rejected, held, heartbeat, ticks, github, fallback, secondary,
+  return { agent, runs, snapshots, riskEvents, verdicts, complete, failed, approved, rejected, held, heartbeat, ticks, github, vercelSchedule, fallback, secondary,
     tokenCounts: tokens[0] ?? { observations: 0, analyzed: 0, discovered: 0 },
     limits: coinGeckoAppLimits(), provider: coinGeckoServiceProfile(), endpoints: endpoints.map(row => ({ kind: row.key.slice(prefix.length), attempts: row.count })),
     dayCalls: daily?.count ?? 0, monthCalls: monthly?.count ?? 0,
