@@ -67,7 +67,7 @@ export default async function ReviewQueuePage() {
       });
     }
   } catch (error) {
-    console.error("[review queue] database unreachable:", error);
+    console.error("[review queue] database unreachable:", error instanceof Error ? error.name : "unknown");
     dbReachable = false;
   }
 

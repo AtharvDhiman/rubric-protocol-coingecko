@@ -5,7 +5,7 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import bs58 from "bs58";
 
 import { MAX_CLOCK_SKEW_MS } from "@/lib/worker-auth";
-import { reviewAuthMessage, type ReviewProof } from "@/lib/review";
+import { decisionHash, reviewAuthMessage, validateDecision, type ReviewProof } from "@/lib/review";
 
 /**
  * Proof that a ruling really comes from the reviewer's wallet.
@@ -94,4 +94,21 @@ export function verifyReviewProof(params: {
     };
   }
   return { ok: true };
+}
+
+/** Cryptographic validation of an archived signature. Live authorization also checks
+ *  freshness, the allowlist, the one-time claim and the sealed market comparison. */
+export function verifyArchivedReviewerAttestation(evidence: unknown, taskId: string, clauseCount: number) {
+  if (!evidence || typeof evidence !== "object" || !("reviewAttestation" in evidence)) return null;
+  const raw = evidence.reviewAttestation;
+  if (!raw || typeof raw !== "object") return null;
+  const { version, taskId: signedTask, reviewerAddress, rulingHash, issuedAt, signature } = raw as Record<string, unknown>;
+  const parsed = validateDecision(evidence, clauseCount);
+  if (version !== 1 || signedTask !== taskId || !parsed.ok || typeof reviewerAddress !== "string" ||
+      typeof signature !== "string" || typeof issuedAt !== "string" || rulingHash !== decisionHash(parsed.value)) {
+    return { verified: false };
+  }
+  const proof = { issuedAt, signature };
+  const verified = verifyReviewProof({ taskId, reviewerAddress, decisionHash: rulingHash, proof, now: Date.parse(issuedAt) }).ok;
+  return { verified, reviewerAddress, rulingHash, issuedAt };
 }

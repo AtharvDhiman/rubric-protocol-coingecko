@@ -37,8 +37,11 @@ import {
   isReviewer,
   parseReviewers,
   validateDecision,
+  type ReviewProof,
 } from "@/lib/review";
 import { verifyReviewProof } from "@/lib/server/review-auth";
+import { hashVerdictHex, MAX_CLAUSES } from "@/lib/hash";
+import { readBoundedJson } from "@/lib/server/bounded-json";
 import { clausesRequestCoinGecko, coinGeckoAddressesFromClauses, fetchCoinGeckoSolanaSnapshot } from "@/lib/coingecko-market";
 import { evaluateMarketClauses, marketReviewAgrees } from "@/lib/market-policy";
 import { acquireAutomationLease, releaseAutomationLease } from "@/lib/server/automation-lease";
@@ -77,12 +80,9 @@ export async function POST(
 
   const { id } = await context.params;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ error: "The request body is not valid JSON." }, 400);
-  }
+  const parsedBody = await readBoundedJson(request, 12_000);
+  if (!parsedBody.ok) return json({ error: "Could not read the review request." }, parsedBody.status);
+  const body = parsedBody.value;
   const { reviewerAddress, decision, proof } =
     typeof body === "object" && body !== null
       ? (body as Record<string, unknown>)
@@ -94,24 +94,25 @@ export async function POST(
   }
 
   // --- 3. Is the ruling complete? ------------------------------------------------
+  const candidate = decision as { clauses?: unknown } | null;
+  const count = Array.isArray(candidate?.clauses) ? candidate.clauses.length : 0;
+  if (count < 1 || count > MAX_CLAUSES) return json({ error: "The ruling has an invalid clause count." }, 400);
+  const parsed = validateDecision(decision, count);
+  if (!parsed.ok) return json({ error: parsed.error }, 400);
+  const ruling = parsed.value;
+
+  // --- 4. Does the signature bind THIS task, THIS reviewer and THIS ruling? ------
+  const signedProof = proof as ReviewProof | undefined;
+  const rulingHash = decisionHash(ruling);
+  const auth = verifyReviewProof({ taskId: id, reviewerAddress, decisionHash: rulingHash, proof: signedProof });
+  if (!auth.ok) return json({ error: auth.reason }, auth.status);
+  if (!signedProof) return json({ error: "A signed receipt is required." }, 401);
   const known = await prisma.task.findUnique({
     where: { id },
     select: { clauses: true, state: true, creatorAddress: true, workerAddress: true },
   });
   if (!known || known.state === "PENDING") return json({ error: "Task not found." }, 404);
-
-  const parsed = validateDecision(decision, known.clauses.length);
-  if (!parsed.ok) return json({ error: parsed.error }, 400);
-  const ruling = parsed.value;
-
-  // --- 4. Does the signature bind THIS task, THIS reviewer and THIS ruling? ------
-  const auth = verifyReviewProof({
-    taskId: id,
-    reviewerAddress,
-    decisionHash: decisionHash(ruling),
-    proof: proof as never,
-  });
-  if (!auth.ok) return json({ error: auth.reason }, auth.status);
+  if (known.clauses.length !== count) return json({ error: "Rule on every sealed clause." }, 400);
 
   // --- 5. Not your own task. -----------------------------------------------------
   // Cheap, and it stops the accidental and the lazy case. It does not stop a reviewer
@@ -127,7 +128,14 @@ export async function POST(
   const token = await acquireAutomationLease(key);
   if (!token) return json({ error: "Verification is in progress for this task.", code: "VERIFICATION_IN_PROGRESS" }, 409);
   try {
-    return await reviewLockedTask(id, reviewerAddress, ruling);
+    const accepted = await prisma.marketCommand.createMany({
+      data: { id: "review:" + hashVerdictHex({ id, signature: signedProof.signature }), wallet: reviewerAddress, action: "review" },
+      skipDuplicates: true,
+    });
+    if (!accepted.count) return json({ error: "This signed ruling was already used. Sign again to retry.", code: "REVIEW_REPLAY" }, 409);
+    return await reviewLockedTask(id, reviewerAddress, ruling, {
+      version: 1, taskId: id, reviewerAddress, rulingHash, issuedAt: signedProof.issuedAt, signature: signedProof.signature,
+    });
   } finally {
     await releaseAutomationLease(key, token);
   }
@@ -136,7 +144,8 @@ export async function POST(
 async function reviewLockedTask(
   id: string,
   reviewerAddress: string,
-  ruling: Parameters<typeof decisionApproves>[0]
+  ruling: Parameters<typeof decisionApproves>[0],
+  reviewAttestation: { version: 1; taskId: string; reviewerAddress: string; rulingHash: string; issuedAt: string; signature: string },
 ) {
   // --- 6. May this task be ruled on? The same checks as the AI. ------------------
   const prepared = await prepareRuling(id, { label: "review", onlyState: "HELD" });
@@ -169,8 +178,8 @@ async function reviewLockedTask(
   });
   const previous = task.verdictJson;
   const priorVerdict = previous && typeof previous === "object" && !Array.isArray(previous) && previous.agentReview
-    ? { ...humanVerdict, agentReview: previous.agentReview, marketEvidence: previous.marketEvidence }
-    : humanVerdict;
+    ? { ...humanVerdict, reviewAttestation, agentReview: previous.agentReview, marketEvidence: previous.marketEvidence }
+    : { ...humanVerdict, reviewAttestation };
   let published: object = priorVerdict;
   if (clausesRequestCoinGecko(task.clauses)) {
     try {

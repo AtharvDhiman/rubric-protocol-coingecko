@@ -23,12 +23,14 @@ const mocks = vi.hoisted(() => {
     fetchTask: vi.fn(),
     sendVerdict: vi.fn(),
     health: vi.fn(),
+    claimReview: vi.fn(),
   };
 });
 
 vi.mock("@/lib/db", () => ({
   prisma: {
     task: { findUnique: mocks.findUnique, update: mocks.update },
+    marketCommand: { createMany: mocks.claimReview },
     $transaction: (execute: (tx: unknown) => unknown) => execute({
       task: { update: mocks.update }, settlementAttempt: { updateMany: vi.fn() }, scoutNotification: { createMany: vi.fn() },
     }),
@@ -87,6 +89,7 @@ beforeEach(() => {
   process.env.REVIEWER_ADDRESSES = reviewer.address;
   task = makeTask();
   mocks.findUnique.mockImplementation(async () => task);
+  mocks.claimReview.mockResolvedValue({ count: 1 });
   mocks.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ ...task, ...data }));
   mocks.fetchTask.mockResolvedValue(makeOnChain());
   mocks.sendVerdict.mockResolvedValue("SIGNATURE");
@@ -188,13 +191,11 @@ describe("the ruling must be complete", () => {
   it("refuses a ruling that skips a clause, without reading the chain", async () => {
     const partial = { clauses: [failing().clauses[0]], summary: "x" };
     const res = await POST(
-      postRequest({ reviewerAddress: reviewer.address, decision: partial, proof: { signature: "x", issuedAt: new Date().toISOString() } }),
+      postRequest({ reviewerAddress: reviewer.address, decision: partial, proof: signRuling(reviewer, "task1", partial, undefined, partial.clauses.length) }),
       ctx()
     );
     expect(res.status).toBe(400);
-    // The MESSAGE matters: the dummy signature above is itself a 400 at the auth step,
-    // so the status alone cannot tell which check refused it.
-    expect((await res.json()).error).toMatch(/Rule on every clause/);
+    expect((await res.json()).error).toMatch(/Rule on every sealed clause/);
     expect(mocks.fetchTask).not.toHaveBeenCalled();
     untouched();
   });
@@ -399,5 +400,23 @@ describe("when settlement fails", () => {
 describe("keys", () => {
   it("the fixtures use distinct wallets", () => {
     expect(new Set([keys.creator, keys.worker, reviewer.address]).size).toBe(3);
+  });
+});
+
+it("rejects a reused review authorization without submitting a second verdict", async () => {
+  mocks.claimReview.mockResolvedValueOnce({ count: 0 });
+  const res = await POST(request(), ctx());
+  expect(res.status).toBe(409);
+  expect((await res.json()).code).toBe("REVIEW_REPLAY");
+  expect(mocks.sendVerdict).not.toHaveBeenCalled();
+});
+
+it("retains a verifiable human signature in the receipt", async () => {
+  const res = await POST(request(), ctx());
+  expect(res.status).toBe(200);
+  const data = await res.json();
+  expect(data.verdict.reviewAttestation).toMatchObject({
+    version: 1, taskId: "task1", reviewerAddress: reviewer.address,
+    signature: expect.any(String), rulingHash: expect.stringMatching(/^[a-f0-9]{64}$/),
   });
 });

@@ -93,9 +93,10 @@ export function signRuling(
   reviewer: { keypair: Keypair; address: string },
   taskId: string,
   decision: ReviewDecision,
-  issuedAt = new Date().toISOString()
+  issuedAt = new Date().toISOString(),
+  clauseCount = CLAUSES.length,
 ) {
-  const parsed = validateDecision(decision, CLAUSES.length);
+  const parsed = validateDecision(decision, clauseCount);
   if (!parsed.ok) throw new Error(parsed.error);
   const message = new TextEncoder().encode(
     reviewAuthMessage({

@@ -151,6 +151,7 @@ export default async function JudgeDemo() {
 
     <details className="app-card">
       <summary>Architecture and trust model</summary>
+      <p><a href="https://github.com/AtharvDhiman/rubric-protocol-coingecko/blob/main/docs/TRUST_MODEL.md">Inspect verifier authority and signer responsibilities</a>.</p>
       <dl className={styles.architecture}>
         <div><dt>CoinGecko</dt><dd>Pool discovery, activity, holders and historic prices.</dd></div>
         <div><dt>GitHub Actions → Postgres</dt><dd>Authenticated dispatch, queued runs and wallet inboxes.</dd></div>

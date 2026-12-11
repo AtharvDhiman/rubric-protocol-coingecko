@@ -6,6 +6,7 @@ import { hashVerdictHex } from "@/lib/hash";
 import { replayArchivedMarketChecks } from "@/lib/archived-market-replay";
 import { PublicKey } from "@solana/web3.js";
 import { fetchTask } from "@/lib/server/program";
+import { verifyArchivedReviewerAttestation } from "@/lib/server/review-auth";
 
 export const runtime = "nodejs";
 
@@ -26,6 +27,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     evidence: task.verdictJson, sha256: calculated, storedSha256: task.verdictReasoningHash,
     onChainSha256: onchain,
     replay: replayArchivedMarketChecks(task.verdictJson),
+    reviewerAttestation: verifyArchivedReviewerAttestation(task.verdictJson, task.id, task.clauses.length),
     settlementAttempt: attempt?.taskId === task.id && attempt.status === "finalized"
       ? { status: attempt.status, lastValidBlockHeight: attempt.lastValidBlockHeight } : null,
     status: onchain ? onchain === calculated ? "matched" : "mismatch" : "unanchored",
