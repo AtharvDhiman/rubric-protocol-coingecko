@@ -5,7 +5,7 @@ import { hashVerdictHex } from "@/lib/hash";
 const mocks = vi.hoisted(() => ({
   find: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(),
   taskUpdate: vi.fn(), taskUpdateMany: vi.fn(), account: vi.fn(), height: vi.fn(), signature: vi.fn(),
-  acquire: vi.fn(), release: vi.fn(),
+  acquire: vi.fn(), release: vi.fn(), receipt: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -18,6 +18,7 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("./program", () => ({
   fetchTask: mocks.account,
+  verifyFinalizedVerdictReceipt: mocks.receipt,
   serverConnection: () => ({ getBlockHeight: mocks.height, getSignatureStatus: mocks.signature }),
 }));
 vi.mock("./automation-lease", () => ({ acquireAutomationLease: mocks.acquire, releaseAutomationLease: mocks.release }));
@@ -37,6 +38,7 @@ describe("settlement recovery", () => {
     mocks.height.mockResolvedValue(250);
     mocks.signature.mockResolvedValue({ value: null });
     mocks.taskUpdate.mockResolvedValue({ state: "SETTLED" });
+    mocks.receipt.mockResolvedValue({ status: "verified", slot: 100 });
   });
 
   it("stores the proposed verdict and exact signature before an attempt can be sent", async () => {
@@ -52,6 +54,18 @@ describe("settlement recovery", () => {
       state: "SETTLED", verdictJson: verdict.published, verdictReasoningHash: hash,
       txSettle: attempt.signature, decidedAt: new Date(123_000),
     }) }));
+  });
+
+  it("waits for independent transaction evidence before finalizing a recovered receipt", async () => {
+    const address = PublicKey.default;
+    mocks.signature.mockResolvedValue({ value: { confirmationStatus: "finalized", err: null } });
+    mocks.account.mockResolvedValue({ address, state: "settled", reasoningHashHex: hash, approved: true, confidence: 95 });
+    mocks.receipt.mockResolvedValue({ status: "unavailable" });
+    expect(await reconcileSettlementAttempt(task)).toEqual({ status: "pending" });
+    expect(mocks.receipt).toHaveBeenCalledWith(attempt.signature, address, {
+      approved: true, confidence: 95, reasoningHashHex: hash,
+    });
+    expect(mocks.taskUpdate).not.toHaveBeenCalled();
   });
 
   it("keeps unresolved and confirmed-only sends pending", async () => {

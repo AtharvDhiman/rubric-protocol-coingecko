@@ -272,7 +272,7 @@ export async function GET(request: Request) {
   } catch (error) {
     // No database, or it is unreachable. Say so, rather than an unexplained 500. The
     // pages that call this show "the record store is unavailable".
-    console.error("[tasks] database unreachable:", error);
+    console.error("[tasks] database unreachable:", error instanceof Error ? error.name : "unknown");
     return NextResponse.json({ error: "The record store is unavailable." }, { status: 503 });
   }
 

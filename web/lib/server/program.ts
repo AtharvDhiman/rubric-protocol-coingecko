@@ -442,14 +442,21 @@ export async function sendVerdict(params: {
   return signature;
 }
 
-type TaskReceiptInstruction = "create_task" | "submit_work" | "reclaim_expired";
+type TaskReceiptInstruction = "create_task" | "submit_work" | "reclaim_expired" | "submit_verdict";
 
-export async function verifyTaskReceipt(signature: string, task: PublicKey, instructionName: TaskReceiptInstruction) {
-  const tx = await serverConnection().getTransaction(signature, {
-    commitment: "confirmed", maxSupportedTransactionVersion: 0,
-  });
-  if (!tx) return { ok: false, reason: "Transaction is not confirmed on this cluster yet." };
-  if (!tx.meta || tx.meta.err) return { ok: false, reason: "Transaction failed on-chain." };
+async function checkTaskReceipt(
+  signature: string,
+  task: PublicKey,
+  instructionName: TaskReceiptInstruction,
+  commitment: "confirmed" | "finalized",
+  expectedArgs?: Buffer,
+) {
+  const tx = await serverConnection(commitment).getTransaction(signature, { commitment, maxSupportedTransactionVersion: 0 });
+  if (!tx) return { status: "unavailable", reason: `Transaction is not ${commitment} on this cluster yet.` } as const;
+  if (!tx.meta || tx.meta.err) return { status: "mismatch", reason: "Transaction failed on-chain." } as const;
+  if (tx.transaction.signatures[0] !== signature) {
+    return { status: "mismatch", reason: "The RPC returned a different transaction signature." } as const;
+  }
   const instruction = loadIdl().instructions.find(item => item.name === instructionName);
   const taskIndex = instruction?.accounts.findIndex(account => account.name === "task") ?? -1;
   if (!instruction || taskIndex < 0) throw new Error("Task receipt instruction is missing from the IDL.");
@@ -457,11 +464,32 @@ export async function verifyTaskReceipt(signature: string, task: PublicKey, inst
   const id = programId();
   const message = tx.transaction.message;
   const keys = message.getAccountKeys({ accountKeysFromLookups: tx.meta.loadedAddresses });
-  const matches = message.compiledInstructions.some(entry =>
-    keys.get(entry.programIdIndex)?.equals(id) &&
-    keys.get(entry.accountKeyIndexes[taskIndex])?.equals(task) &&
-    Buffer.from(entry.data).subarray(0, discriminator.length).equals(discriminator));
-  return matches ? { ok: true } : { ok: false, reason: "Transaction does not contain the requested Rubric instruction for this task." };
+  const matches = message.compiledInstructions.some(entry => {
+    if (!keys.get(entry.programIdIndex)?.equals(id) || !keys.get(entry.accountKeyIndexes[taskIndex])?.equals(task)) return false;
+    const data = Buffer.from(entry.data);
+    return data.subarray(0, discriminator.length).equals(discriminator) &&
+      (!expectedArgs || data.subarray(discriminator.length).equals(expectedArgs));
+  });
+  return matches ? { status: "verified", slot: tx.slot } as const : {
+    status: "mismatch", reason: "Transaction does not contain the requested Rubric instruction for this task.",
+  } as const;
+}
+
+export async function verifyTaskReceipt(
+  signature: string, task: PublicKey, instructionName: Exclude<TaskReceiptInstruction, "submit_verdict">,
+) {
+  const result = await checkTaskReceipt(signature, task, instructionName, "confirmed");
+  return result.status === "verified" ? { ok: true } : { ok: false, reason: result.reason };
+}
+
+export function verifyFinalizedVerdictReceipt(signature: string, task: PublicKey, verdict: {
+  approved: boolean; confidence: number; reasoningHashHex: string;
+}) {
+  // The Anchor instruction encodes a bool, a u8 and a fixed 32-byte digest after the discriminator.
+  const args = Buffer.concat([
+    Buffer.from([verdict.approved ? 1 : 0, verdict.confidence]), Buffer.from(verdict.reasoningHashHex, "hex"),
+  ]);
+  return checkTaskReceipt(signature, task, "submit_verdict", "finalized", args);
 }
 
 export { BN, Transaction };

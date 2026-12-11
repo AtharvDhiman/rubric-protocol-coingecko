@@ -5,7 +5,7 @@ import type { Prisma, Task } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { hashVerdictHex } from "@/lib/hash";
 import { acquireAutomationLease, releaseAutomationLease } from "./automation-lease";
-import { fetchTask, serverConnection } from "./program";
+import { fetchTask, serverConnection, verifyFinalizedVerdictReceipt } from "./program";
 import { publishScoutNotifications } from "./scout-notifications";
 
 export function recordSettlementAttempt(taskId: string, verdict: {
@@ -70,6 +70,10 @@ export async function reconcileSettlementAttempt(task: Pick<Task, "id" | "creato
       account.reasoningHashHex === attempt.reasoningHash &&
       account.approved === attempt.approved && account.confidence === attempt.confidence &&
       hashVerdictHex(attempt.published) === attempt.reasoningHash && attempt.published !== null) {
+    const receipt = await verifyFinalizedVerdictReceipt(attempt.signature, account.address, {
+      approved: attempt.approved, confidence: attempt.confidence, reasoningHashHex: attempt.reasoningHash,
+    });
+    if (receipt.status !== "verified") return { status: "pending" } as const;
     const updated = await recordFinalizedSettlement(task, { ...attempt, published: attempt.published,
       decidedAt: account.decidedAt ? new Date(account.decidedAt * 1_000) : undefined });
     return { status: "finalized", updated, signature: attempt.signature } as const;

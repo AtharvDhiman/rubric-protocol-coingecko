@@ -135,7 +135,7 @@ async function verifyLockedTask(id: string, background: boolean) {
     try {
       marketEvidence = await Promise.all(addresses.map(fetchCoinGeckoSolanaSnapshot));
     } catch (error) {
-      console.error("[verify] CoinGecko market evidence unavailable:", error instanceof Error ? error.message : error);
+      console.error("[verify] CoinGecko market evidence unavailable:", error instanceof Error ? error.name : "unknown");
       // A simultaneous ruling may already have updated this record.
       await prisma.task.updateMany({
         where: { id, state: "SUBMITTED" },

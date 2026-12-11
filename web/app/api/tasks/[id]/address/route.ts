@@ -46,7 +46,7 @@ export async function GET(
       mint: mint.toBase58(),
     });
   } catch (error) {
-    console.error("[address] derivation failed:", error);
+    console.error("[address] derivation failed:", error instanceof Error ? error.name : "unknown");
     return NextResponse.json(
       { error: "The program id is not configured in this environment." },
       { status: 503 }

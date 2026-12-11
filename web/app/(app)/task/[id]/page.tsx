@@ -32,6 +32,7 @@ import { explorerTxUrl } from "@/lib/env";
 import { formatRecordNumber } from "@/lib/task-id";
 import { holdDetail, isOperationalHold } from "@/lib/holds";
 import { holdCopy, reclaimOpensAt } from "@/lib/held-copy";
+import { publicSubmission } from "@/lib/public-submission";
 import { refundWasRuling } from "@/lib/outcome";
 import { hideSampleOnMainnet, isSampleRow } from "@/lib/sample-data";
 import {
@@ -120,7 +121,7 @@ export default async function TaskPage({
           include: { humanReviewHolds: { orderBy: [{ recordedAt: "desc" }, { id: "desc" }], take: 10 } },
         }));
   } catch (error) {
-    console.error("[task page] database unreachable:", error);
+    console.error("[task page] database unreachable:", error instanceof Error ? error.name : "unknown");
     dbReachable = false;
   }
 
@@ -143,6 +144,7 @@ export default async function TaskPage({
   }
 
   const recordNumber = formatRecordNumber(task.onchainTaskId);
+  const submission = publicSubmission(task);
   const verdict = task.verdictJson as null | {
     approved: boolean;
     confidence: number;
@@ -308,7 +310,7 @@ export default async function TaskPage({
             SUBMISSION
           </h2>
 
-          {task.submissionContent ? (
+          {submission.submissionContent ? (
             <div
               style={{
                 border: "1px solid var(--hairline)",
@@ -318,8 +320,8 @@ export default async function TaskPage({
               }}
             >
               <div className="data" style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                {task.workerAddress
-                  ? truncateAddress(task.workerAddress)
+                {submission.workerAddress
+                  ? truncateAddress(submission.workerAddress)
                   : "unclaimed"}
               </div>
               <p
@@ -331,13 +333,13 @@ export default async function TaskPage({
                   lineHeight: 1.6,
                 }}
               >
-                {task.submissionContent.length > 900
-                  ? `${task.submissionContent.slice(0, 900)}…`
-                  : task.submissionContent}
+                {submission.submissionContent.length > 900
+                  ? `${submission.submissionContent.slice(0, 900)}…`
+                  : submission.submissionContent}
               </p>
-              {task.submissionHash && (
+              {submission.submissionHash && (
                 <div className="data" style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                  {truncateHash(task.submissionHash)}
+                  {truncateHash(submission.submissionHash)}
                 </div>
               )}
             </div>
@@ -560,7 +562,7 @@ export default async function TaskPage({
                   {check.sourceUrl && <p><a href={check.sourceUrl}>CoinGecko source</a> · {check.retrievedAt}</p>}
                 </details>)}
               </section> : null}
-              {!DEMO_MODE && !isSampleTask(id) && <p><a href={`/api/tasks/${id}/evidence`}>Verify evidence hash</a>{" · "}
+              {!DEMO_MODE && !isSampleTask(id) && <p><a href={`/api/tasks/${id}/evidence`}>Verify finalized evidence</a>{" · "}
                 <a href={`/api/tasks/${id}/evidence?download=1`}>Download evidence JSON</a></p>}
 
               {/* ---- The receipt ---- */}
