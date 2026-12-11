@@ -14,7 +14,7 @@ function workflowRun(claims: JWTPayload) {
       claims.runner_environment !== "github-hosted" || claims.event_name !== "schedule" ||
       typeof run_id !== "string" || !/^\d{1,20}$/.test(run_id) ||
       typeof run_attempt !== "string" || !/^[1-9]\d{0,3}$/.test(run_attempt)) return null;
-  return { id: run_id, source: run_attempt === "1" ? "github-schedule" : "github-rerun" };
+  return { id: run_id, source: run_attempt === "1" ? "github-schedule" : "github-rerun" } as const;
 }
 
 export async function authenticateScoutScheduler(header: string | null, keys: JWTVerifyGetKey = githubKeys) {

@@ -15,7 +15,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
   try {
-    return NextResponse.json(await runMarketSchedule());
+    const source = request.headers.get("user-agent") === "vercel-cron/1.0" &&
+      request.headers.get("x-vercel-cron-schedule") === "0 7 * * *" ? "vercel-fallback" : null;
+    const date = new Date().toISOString().slice(0, 10);
+    const trigger = source ? { id: `vercel:${date}`, source } as const : undefined;
+    return NextResponse.json(await runMarketSchedule(trigger));
   } catch (error) {
     console.error("[market-scout] schedule failed:", error instanceof Error ? error.name : "unknown");
     return NextResponse.json({ error: "The scheduled market check did not complete." }, { status: 503 });

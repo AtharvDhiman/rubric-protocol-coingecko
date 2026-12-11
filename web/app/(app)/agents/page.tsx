@@ -64,8 +64,8 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       <p>{data.agent?.paused ? "Paused" : data.agent ? "Scheduled" : "Awaiting first run"} · {data.agent?.intervalMinutes ? `Public observations every ${data.agent.intervalMinutes} minutes` : "Daily at 07:00 UTC"}</p>
       <p>Last completed {data.agent?.lastRunAt?.toISOString() ?? "Pending"} · Next dispatch window {data.agent?.paused ? "Paused" : data.agent ? nextWindow(data.agent.nextRunAt, Boolean(data.agent.intervalMinutes)) : "First scheduled run"}</p>
       <p>{heartbeatStatus(data.heartbeat)}{data.heartbeat?.completedAt ? ` · ${data.heartbeat.completedAt.toISOString()} · ${data.heartbeat.runs} of ${data.heartbeat.due} due watchlists checked` : ""}</p>
-      {latestTick && <p>GitHub dispatch {latestTick.outcome.replaceAll("_", " ")} · {latestTick.startedAt.toISOString()}
-        {data.dispatchOverdue ? " · Dispatch overdue" : ""}</p>}
+      {latestTick && <p>Latest dispatch {latestTick.outcome.replaceAll("_", " ")} · {latestTick.startedAt.toISOString()}
+        {data.dispatchOverdue ? " · GitHub dispatch overdue" : ""}</p>}
       <dl className="scout-metrics">
         <div><dt>Token observations</dt><dd>{data.tokenCounts.observations}</dd></div>
         <div><dt>Distinct tokens analyzed</dt><dd>{data.tokenCounts.analyzed}</dd></div>
@@ -116,11 +116,11 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
     </section>
     <section className="app-card" id="scheduler-provenance"><h2>Scheduler dispatch history</h2>
       {data?.ticks.length ? <ul>{data.ticks.map(tick => <li key={tick.id}>
-        <time dateTime={tick.startedAt.toISOString()}>{tick.startedAt.toISOString()}</time> · {tick.source === "github-schedule" ? "GitHub clock" : "GitHub rerun"} · {tick.outcome.replaceAll("_", " ")} · {tick.processed} of {tick.due} due
+        <time dateTime={tick.startedAt.toISOString()}>{tick.startedAt.toISOString()}</time> · {tick.source === "vercel-fallback" ? "Vercel daily fallback" : tick.source === "github-schedule" ? "GitHub clock" : "GitHub rerun"} · {tick.outcome.replaceAll("_", " ")} · {tick.processed} of {tick.due} due
         {tick.finishedAt && <> · {((tick.finishedAt.getTime() - tick.startedAt.getTime()) / 1000).toFixed(1)}s</>}
         {tick.publicRunId && <> · Public run <code>{tick.publicRunId}</code>{tick.publicOutcome && ` · ${tick.publicOutcome}`}</>}
-        {" · "}<a href={`https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/${tick.id}`}>Workflow run {tick.id}</a>
-      </li>)}</ul> : <p>Awaiting the first authenticated GitHub dispatch.</p>}
+        {tick.source === "vercel-fallback" ? <> · Dispatch <code>{tick.id}</code></> : <> · <a href={`https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/${tick.id}`}>Workflow run {tick.id}</a></>}
+      </li>)}</ul> : <p>Awaiting the first authenticated dispatch.</p>}
     </section>
     <section className="app-card" id="verdicts"><h2>Public verdict log</h2>
       {data?.verdicts.length ? <ul>{data.verdicts.map(task => <li key={task.id}>

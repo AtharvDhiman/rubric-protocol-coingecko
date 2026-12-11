@@ -16,7 +16,7 @@ const STALE_RUN_MS = 6 * 60_000;
 const OWNERS_PER_TICK = 3;
 const FAST_OWNERS_PER_TICK = 6;
 const TICK_BUDGET_MS = 80_000;
-type ScheduledTrigger = { id: string; source: string };
+type ScheduledTrigger = { id: string; source: "github-schedule" | "github-rerun" | "vercel-fallback" };
 
 function tickLimit() {
   const limit = Number(process.env.SCOUT_MAX_AGENTS_PER_TICK);
@@ -207,7 +207,7 @@ export async function runMarketSchedule(trigger?: ScheduledTrigger) {
     const publicScout = await ensurePublicScout();
     const where = { paused: false, nextRunAt: { lte: startedAt } };
     const publicDue = !publicScout.paused && publicScout.nextRunAt <= startedAt;
-    const budget = trigger ? tickLimit() : OWNERS_PER_TICK;
+    const budget = trigger && trigger.source !== "vercel-fallback" ? tickLimit() : OWNERS_PER_TICK;
     const [privateDue, count] = await Promise.all([
       prisma.marketAgent.findMany({ where: { ...where, id: { not: PUBLIC_SCOUT } }, orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],
         take: budget - Number(publicDue), select: { id: true } }),

@@ -57,7 +57,8 @@ export async function readScoutDashboard(filters: { mint?: string; from?: Date; 
   const approved = states.find(row => row.state === "SETTLED")?._count.id ?? 0;
   const rejected = states.find(row => row.state === "REFUNDED")?._count.id ?? 0;
   const held = states.find(row => row.state === "HELD")?._count.id ?? 0;
-  const dispatchOverdue = ticks[0] ? Date.now() - ticks[0].startedAt.getTime() > 45 * 60_000 : false;
+  const githubTick = ticks.find(tick => tick.source === "github-schedule");
+  const dispatchOverdue = githubTick ? Date.now() - githubTick.startedAt.getTime() > 45 * 60_000 : false;
   return { agent, runs, snapshots, riskEvents, verdicts, complete, failed, approved, rejected, held, heartbeat, ticks, dispatchOverdue,
     tokenCounts: tokens[0] ?? { observations: 0, analyzed: 0, discovered: 0 },
     limits: coinGeckoAppLimits(), endpoints: endpoints.map(row => ({ kind: row.key.slice(prefix.length), attempts: row.count })),
