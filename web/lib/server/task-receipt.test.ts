@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { Connection, Keypair, TransactionInstruction, TransactionMessage } from "@solana/web3.js";
-import { loadIdl, verifyTaskReceipt } from "./program";
+import { loadIdl, verifyFinalizedVerdictReceipt, verifyTaskReceipt } from "./program";
 
 const program = Keypair.generate().publicKey;
 const task = Keypair.generate().publicKey;
@@ -13,20 +13,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function receipt(programId = program, taskAddress = task, instruction = "submit_work", err: unknown = null) {
+function receipt(programId = program, taskAddress = task, instruction = "submit_work", err: unknown = null, args = Buffer.alloc(0)) {
   vi.stubEnv("NEXT_PUBLIC_PROGRAM_ID", program.toBase58());
   const idl = loadIdl().instructions.find(item => item.name === instruction)!;
   const ix = new TransactionInstruction({
     programId,
-    keys: [
-      { pubkey: signer, isSigner: true, isWritable: true },
-      { pubkey: taskAddress, isSigner: false, isWritable: true },
-    ],
-    data: Buffer.from(idl.discriminator),
+    keys: idl.accounts.map(({ name }) => name === "task"
+      ? { pubkey: taskAddress, isSigner: false, isWritable: true }
+      : { pubkey: signer, isSigner: true, isWritable: true }),
+    data: Buffer.concat([Buffer.from(idl.discriminator), args]),
   });
   const message = new TransactionMessage({ payerKey: signer, recentBlockhash: otherTask.toBase58(), instructions: [ix] });
-  vi.spyOn(Connection.prototype, "getTransaction").mockResolvedValue({
-    meta: { err }, transaction: { message: message.compileToV0Message() },
+  return vi.spyOn(Connection.prototype, "getTransaction").mockResolvedValue({
+    slot: 100, meta: { err }, transaction: { signatures: ["fixture"], message: message.compileToV0Message() },
   } as unknown as Awaited<ReturnType<Connection["getTransaction"]>>);
 }
 
@@ -44,6 +43,19 @@ it("declines evidence for a different task or action", async () => {
   receipt(program, otherTask);
   expect(await verifyTaskReceipt("fixture", task, "submit_work")).toMatchObject({ ok: false });
   expect(await verifyTaskReceipt("fixture", otherTask, "reclaim_expired")).toMatchObject({ ok: false });
+});
+
+it("requires finalized commitment and the recorded verdict arguments", async () => {
+  const reasoningHashHex = "ab".repeat(32);
+  const args = Buffer.from("015f" + reasoningHashHex, "hex");
+  const read = receipt(program, task, "submit_verdict", null, args);
+  const verdict = { approved: true, confidence: 95, reasoningHashHex };
+  await expect(verifyFinalizedVerdictReceipt("fixture", task, verdict)).resolves.toEqual({ status: "verified", slot: 100 });
+  expect(read).toHaveBeenCalledWith("fixture", { commitment: "finalized", maxSupportedTransactionVersion: 0 });
+  await expect(verifyFinalizedVerdictReceipt("fixture", task, { ...verdict, confidence: 96 }))
+    .resolves.toMatchObject({ status: "mismatch" });
+  read.mockResolvedValueOnce(null);
+  await expect(verifyFinalizedVerdictReceipt("fixture", task, verdict)).resolves.toMatchObject({ status: "unavailable" });
 });
 
 it("declines failed instructions", async () => {

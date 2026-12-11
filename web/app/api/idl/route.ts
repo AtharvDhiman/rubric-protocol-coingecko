@@ -25,7 +25,7 @@ export async function GET() {
       usdcMint: usdcMintString() ?? null,
     });
   } catch (error) {
-    console.error("[idl] not available:", error);
+    console.error("[idl] not available:", error instanceof Error ? error.name : "unknown");
     return NextResponse.json(
       {
         error:

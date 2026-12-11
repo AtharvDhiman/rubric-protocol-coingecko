@@ -10,7 +10,8 @@ if (rpc.port) socket.port = String(Number(rpc.port) + 1);
 
 const policy = [
   "default-src 'self'",
-  "base-uri 'self'",
+  "base-uri 'none'",
+  "script-src-attr 'none'",
   "object-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'self'",

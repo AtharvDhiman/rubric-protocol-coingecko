@@ -113,7 +113,7 @@ export default async function DocketPage({
     verdictsToday = verdictsSince(decidedToday, startOfDay);
     medianSeconds = medianVerdictSeconds(decided);
   } catch (error) {
-    console.error("[docket] database unreachable:", error);
+    console.error("[docket] database unreachable:", error instanceof Error ? error.name : "unknown");
     dbReachable = false;
   }
 

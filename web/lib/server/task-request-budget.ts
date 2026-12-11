@@ -10,6 +10,7 @@ const limits = {
   confirm: [24, 240],
   submit: [16, 160],
   verify: [10, 60],
+  evidence: [20, 120],
 } as const;
 
 class TaskBudgetExceeded extends Error {}

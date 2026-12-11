@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { DEMO_MODE, demoTaskById } from "@/lib/demo";
 import { prisma, serializeBigInts } from "@/lib/db";
 import { hideSampleOnMainnet } from "@/lib/sample-data";
+import { publicSubmission } from "@/lib/public-submission";
 
 export const runtime = "nodejs";
 
@@ -27,7 +28,7 @@ export async function GET(
         hideSampleOnMainnet(await prisma.task.findUnique({ where: { id } }));
   } catch (error) {
     // No database, or it is unreachable: say so, rather than an unexplained 500.
-    console.error("[task] database unreachable:", error);
+    console.error("[task] database unreachable:", error instanceof Error ? error.name : "unknown");
     return NextResponse.json({ error: "The record store is unavailable." }, { status: 503 });
   }
   if (!task || task.state === "PENDING") {
@@ -36,5 +37,5 @@ export async function GET(
     return NextResponse.json({ error: "Task not found." }, { status: 404 });
   }
 
-  return NextResponse.json(serializeBigInts({ task }));
+  return NextResponse.json(serializeBigInts({ task: { ...task, ...publicSubmission(task) } }));
 }
