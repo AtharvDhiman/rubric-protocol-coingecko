@@ -4,7 +4,7 @@ import { DEMO_MODE } from "@/lib/demo";
 import { clockHealth } from "@/lib/scout-clock";
 import { SAMPLE_ROW_WHERE } from "@/lib/sample-data";
 import { PUBLIC_SCOUT, SCOUT_HEARTBEAT } from "./market-orchestrator";
-import { coinGeckoAppLimits } from "./coingecko-client";
+import { coinGeckoAppLimits, coinGeckoServiceProfile } from "./coingecko-client";
 
 export async function readScoutDashboard(filters: { mint?: string; from?: Date; until?: Date; status?: string } = {}) {
   if (DEMO_MODE) return null;
@@ -68,7 +68,7 @@ export async function readScoutDashboard(filters: { mint?: string; from?: Date; 
     configured: Boolean(process.env.SCOUT_WORKER_SECRET) };
   return { agent, runs, snapshots, riskEvents, verdicts, complete, failed, approved, rejected, held, heartbeat, ticks, github, fallback, secondary,
     tokenCounts: tokens[0] ?? { observations: 0, analyzed: 0, discovered: 0 },
-    limits: coinGeckoAppLimits(), endpoints: endpoints.map(row => ({ kind: row.key.slice(prefix.length), attempts: row.count })),
+    limits: coinGeckoAppLimits(), provider: coinGeckoServiceProfile(), endpoints: endpoints.map(row => ({ kind: row.key.slice(prefix.length), attempts: row.count })),
     dayCalls: daily?.count ?? 0, monthCalls: monthly?.count ?? 0,
     recentAttempts: recent.length, recentSuccesses: recent.filter(run => run.status === "succeeded").length };
 }

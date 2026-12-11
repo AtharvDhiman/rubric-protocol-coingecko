@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ScoutControls } from "@/components/ScoutControls";
 import { ScoutRefresh } from "@/components/ScoutRefresh";
+import { MarketStreamStatus } from "@/components/MarketStreamStatus";
 import { ScoutEvidence, type ScoutEvidenceRow } from "@/components/ScoutEvidence";
 import { explorerTxUrl } from "@/lib/env";
 import { MONITORING_FOCUSES, scoutSourceFailures } from "@/lib/market-scout";
@@ -82,6 +83,10 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
     </section> : <p role="status">Live activity storage is unavailable on this deployment.</p>}
     {data && <section className="app-card">
       <h2>CoinGecko request budget</h2>
+      <p>{data.provider.demo ? "CoinGecko Demo REST profile" : "CoinGecko Pro REST profile"}
+        {data.provider.premiumDisabled && " · premium data disabled"}
+        {data.provider.conserve && " · a 120-minute minimum applies to recurring observations"}
+        {data.provider.fallbackConfigured && " · Demo fallback configured"}</p>
       <p>{Math.max(0, data.limits.daily - data.dayCalls)} of {data.limits.daily} application requests remaining today · {Math.max(0, data.limits.monthly - data.monthCalls)} of {data.limits.monthly} this UTC month.</p>
       <p>These are Rubric application counters. They include requests reserved before sending.</p>
       <details><summary>Today’s requests by endpoint</summary>
@@ -142,6 +147,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         </li>;
       })}</ul> : <p>Awaiting the first authenticated dispatch.</p>}
     </section>
+    <MarketStreamStatus />
     <section className="app-card" id="verdicts"><h2>Public verdict log</h2>
       {data?.verdicts.length ? <ul>{data.verdicts.map(task => <li key={task.id}>
         <Link href={`/task/${task.id}`}>{task.title}</Link> · {task.state}

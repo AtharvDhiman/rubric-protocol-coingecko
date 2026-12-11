@@ -33,7 +33,7 @@ export function TokenEvidencePanel({ evidence }: { evidence?: TokenEvidence }) {
                 style={{ height: close === undefined ? 0 : `${Math.max(1, close / peak * 100)}%` }} />
             ))}
           </div>
-          <p>Completed UTC days in the last 30 days, from the most liquid pool in CoinGecko’s OHLCV data.</p>
+          <p>Completed UTC days in the last 30 days, {history.poolAddress ? "from the verified pool's CoinGecko OHLCV data" : "from the pool selected by CoinGecko for this token"}.</p>
           <details>
             <summary>View daily price data</summary>
             <table style={{ width: "100%", textAlign: "left" }}>

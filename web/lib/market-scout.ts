@@ -74,6 +74,7 @@ export type PoolObservation = {
   endpoint: string;
   sourceUrl: string;
   poolCoverage?: { counted: number; listed: number; leadingSharePct: number | null; poolIds: string[] };
+  sourceDelivery?: "fresh-rest" | "cached-rest" | "shared-rest";
   holderSource?: string;
   authoritySource?: string;
 };

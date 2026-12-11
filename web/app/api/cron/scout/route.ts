@@ -5,6 +5,7 @@ import { runMarketSchedule } from "@/lib/server/market-orchestrator";
 import { authenticateScoutScheduler } from "@/lib/server/scout-scheduler-auth";
 import { authenticateSecondaryClock } from "@/lib/server/scout-secondary-auth";
 import { githubClockTimes, type ScoutTrigger } from "@/lib/scout-clock";
+import { drainTelegramDeliveries } from "@/lib/server/scout-telegram";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -12,9 +13,13 @@ const digest = (value: string) => createHash("sha256").update(value).digest();
 
 async function dispatch(trigger?: ScoutTrigger) {
   try {
+    const started = Date.now();
     const result = await runMarketSchedule(trigger);
     if (result.status === "busy") {
       return NextResponse.json({ status: "busy" }, { status: 503, headers: { "Retry-After": "15" } });
+    }
+    if (result.status === "complete" && Date.now() - started < 95_000) {
+      await drainTelegramDeliveries().catch(() => console.error("[market-scout] Telegram delivery deferred"));
     }
     if (!trigger) return NextResponse.json(result);
     return NextResponse.json({

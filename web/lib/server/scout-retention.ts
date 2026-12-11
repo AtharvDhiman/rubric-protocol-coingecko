@@ -18,6 +18,7 @@ export async function retainScoutHistory(now: Date, publicAgentId: string) {
     await tx.$executeRaw`
       DELETE FROM "CoinGeckoUsage" WHERE "key" IN (
         SELECT "key" FROM "CoinGeckoUsage" WHERE ("key" LIKE 'minute:%' AND "key" < ${'minute:' + cutoff(7).toISOString().slice(0, 16)})
+          OR ("key" LIKE 'research:%' AND "key" < 'research:' || ${cutoff(7).toISOString().slice(0, 13)})
           OR ("key" LIKE 'retention:%' AND "key" < ${'retention:' + cutoff(90).toISOString().slice(0, 10)})
         ORDER BY "key" LIMIT ${batchSize * 4})
     `;

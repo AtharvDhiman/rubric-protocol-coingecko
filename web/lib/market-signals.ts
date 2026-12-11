@@ -62,6 +62,16 @@ export function evaluateMonitoringSignals(
   if (focus === "holders" && valid(pool.topHolderShare) && pool.topHolderShare >= holderThreshold) {
     add("holder-share", "Reported top addresses meet the configured supply-share threshold", pool.topHolderShare, holderThreshold, "%", "high");
   }
+  const shareChange = valid(pool.topHolderShare) && valid(baseline?.topHolderShare)
+    ? Math.abs(pool.topHolderShare - baseline.topHolderShare) : null;
+  if (focus === "holders" && valid(shareChange) && shareChange >= 10) {
+    add("holder-shift", "Reported top-address supply share changed", shareChange, 10, "points", "watch", true);
+  }
+  const tradeRatio = valid(pool.transactions24h) && valid(baseline?.transactions24h) && baseline.transactions24h >= 10
+    ? pool.transactions24h / baseline.transactions24h : null;
+  if ((any || focus === "volume") && valid(tradeRatio) && tradeRatio >= 3) {
+    add("trade-frequency", "Reported trading frequency rose since prior run", tradeRatio, 3, "×", "watch", true);
+  }
   const poolShift = concentrationShift(pool, baseline);
   const poolThreshold = settings.poolShareChangePoints ?? 10;
   if (focus === "pool_concentration" && valid(poolShift) && poolShift >= poolThreshold) {

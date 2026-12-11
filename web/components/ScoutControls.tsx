@@ -33,6 +33,9 @@ export function ScoutControls({ draft }: { draft: WatchlistDraft }) {
 }
 
 type Notification = { id: string; message: string; taskId: string | null; createdAt: string; readAt: string | null };
+type TelegramState = { available: false } | { available: true; connected: boolean; pendingId: string | null;
+  highOnly: boolean; cooldownMinutes: number; deliveries: { state: string; attempts: number; updatedAt: string; reason: string | null }[] };
+
 
 function ScoutControlForm({ draft }: { draft: WatchlistDraft }) {
   const { publicKey, signMessage } = useWallet();
@@ -43,6 +46,11 @@ function ScoutControlForm({ draft }: { draft: WatchlistDraft }) {
   const [expiry, setExpiry] = useState("");
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [telegram, setTelegram] = useState<TelegramState | null>(null);
+  const [telegramInvite, setTelegramInvite] = useState("");
+  const [highOnly, setHighOnly] = useState(false);
+  const [cooldown, setCooldown] = useState(30);
+
   const [settings, setSettings] = useState(JSON.stringify(draft.focus ? monitoringSettings(draft.focus, draft.minimumUsd) : defaultScoutSettings, null, 2));
   const [agent, setAgent] = useState<Agent | null>(null);
   const [info, setInfo] = useState("");
@@ -68,6 +76,18 @@ function ScoutControlForm({ draft }: { draft: WatchlistDraft }) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
+      if (result.telegram) {
+        setTelegram(result.telegram);
+        setHighOnly(result.telegram.highOnly ?? false);
+        setCooldown(result.telegram.cooldownMinutes ?? 30);
+      }
+      if (command.action.startsWith("telegram_")) {
+        setTelegramInvite(typeof result.link === "string" ? result.link : "");
+        setInfo(command.action === "telegram_start" ? "Start the bot in Telegram, then reload settings to confirm the account."
+          : command.action === "telegram_disconnect" ? "Telegram disconnected." : "Telegram settings saved.");
+        return;
+      }
+
       if (command.action === "acknowledge") {
         setNotifications(previous => previous.map(event => event.id === command.notificationId ? { ...event, readAt: result.readAt } : event));
         return;
@@ -172,6 +192,31 @@ function ScoutControlForm({ draft }: { draft: WatchlistDraft }) {
           {agent && !agent.archivedAt && <button className="btn" onClick={() => void send({ action: "archive" })} disabled={busy}>Sign to archive watchlist</button>}
         </div>
       </div>
+      {telegram && <details className="app-stack"><summary>Telegram alerts</summary>
+        {!telegram.available ? <p>Telegram delivery is unavailable in this environment.</p> : <>
+          <p>{telegram.connected ? "Telegram connected" : "Telegram disconnected"}. The Rubric inbox records alerts independently.</p>
+          {!telegram.connected && <button className="btn" disabled={busy}
+            onClick={() => void send({ action: "telegram_start" })}>Sign to link Telegram</button>}
+          {telegramInvite && <p><a href={telegramInvite} target="_blank" rel="noreferrer">Open the Telegram invite</a>
+            {" · "}<button className="btn" disabled={busy} onClick={() => void send({ action: "read" })}>Check link status</button></p>}
+          {telegram.pendingId && <button className="btn" disabled={busy}
+            onClick={() => telegram.pendingId && void send({ action: "telegram_confirm", claimId: telegram.pendingId })}>Confirm this Telegram account</button>}
+          {telegram.connected && <div className="app-stack">
+            <label><input type="checkbox" checked={highOnly} onChange={event => setHighOnly(event.target.checked)} /> High-severity alerts only</label>
+            <label>Minimum minutes between messages
+              <input className="app-input" type="number" min="5" max="1440" step="1" value={cooldown || ""}
+                onChange={event => setCooldown(event.target.valueAsNumber || 0)} />
+            </label>
+            <button className="btn" disabled={busy || cooldown < 5 || cooldown > 1440}
+              onClick={() => void send({ action: "telegram_preferences", highOnly, cooldownMinutes: cooldown })}>Sign Telegram preferences</button>
+            <button className="btn" disabled={busy}
+              onClick={() => void send({ action: "telegram_disconnect" })}>Sign to disconnect Telegram</button>
+          </div>}
+          {telegram.deliveries.length > 0 && <ul>{telegram.deliveries.map((row, i) => <li key={row.updatedAt + ":" + i}>
+            <time dateTime={row.updatedAt}>{row.updatedAt}</time> · {row.state} · attempt {row.attempts}{row.reason && " · " + row.reason}
+          </li>)}</ul>}
+        </>}
+      </details>}
       {busy && <p role="status">Waiting for the signed request to finish…</p>}
     </>}
     {info && <p role="status">{info}</p>}

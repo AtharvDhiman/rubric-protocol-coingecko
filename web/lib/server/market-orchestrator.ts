@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import type { ScoutTrigger } from "@/lib/scout-clock";
 import { WATCHLIST_LIMIT, defaultScoutSettings, matchesScout, rankPool, retryAt, riskAssessment, scoutSettingsSchema, type PoolObservation } from "@/lib/market-scout";
 import { acquireAutomationLease, releaseAutomationLease } from "./automation-lease";
-import { CoinGeckoError } from "./coingecko-client";
+import { CoinGeckoError, coinGeckoServiceProfile } from "./coingecko-client";
 import { discoverMarketPools, enrichPool, observeWatchedMint } from "./market-pools";
 import { marketNotificationEvents } from "./scout-notifications";
 import { evaluateMonitoringSignals } from "@/lib/market-signals";
@@ -91,7 +91,16 @@ async function collect(agent: MarketAgent) {
     const prior = previousByMint.get(pool.mint);
     const previous = previousPool(prior?.evidence);
     const match = matchesScout(pool, settings);
-    const signals = evaluateMonitoringSignals(pool, previous, settings, match, risk.score, prior?.risk ?? null);
+    const priorRisk = prior?.evidence && typeof prior.evidence === "object" && !Array.isArray(prior.evidence)
+      ? prior.evidence.risk : null;
+    const factors = priorRisk && typeof priorRisk === "object" && !Array.isArray(priorRisk) && Array.isArray(priorRisk.factors)
+      ? priorRisk.factors : [];
+    const matchingWeights = factors.length === risk.factors.length && risk.factors.every((factor, index) => {
+      const past = factors[index];
+      return past && typeof past === "object" && !Array.isArray(past) &&
+        past.factor === factor.factor && past.weight === factor.weight && (past.score === null) === (factor.score === null);
+    });
+    const signals = evaluateMonitoringSignals(pool, previous, settings, match, risk.score, matchingWeights ? prior?.risk ?? null : null);
     results.push({ pool, risk, alerts: signals.map(signal => signal.label), signals, ranking: rankPool(pool), match });
   }
   const sourceFailures = [newPools, trendingPools, ...watchResults].filter(result => result.status === "rejected").length;
@@ -123,7 +132,8 @@ export async function runMarketScout(agentId: string, manual = false) {
     if (!unfinished && work.status !== "queued") {
       return { status: manual ? work.status : "already_recorded", id: work.id };
     }
-    const cadence = (agent.intervalMinutes ?? agent.intervalDays * 1_440) * 60_000;
+    const configuredMinutes = agent.intervalMinutes ?? agent.intervalDays * 1_440;
+    const cadence = (coinGeckoServiceProfile().conserve ? Math.max(120, configuredMinutes) : configuredMinutes) * 60_000;
     const elapsed = Math.max(0, now.getTime() - agent.nextRunAt.getTime());
     const advance = new Date(Math.max(now.getTime(), agent.nextRunAt.getTime()) +
       (agent.intervalMinutes ? cadence - elapsed % cadence : cadence));
@@ -207,7 +217,8 @@ export async function runMarketSchedule(trigger?: ScoutTrigger) {
     const publicScout = await ensurePublicScout();
     const where = { paused: false, archivedAt: null, nextRunAt: { lte: startedAt },
       OR: [{ expiresAt: null }, { expiresAt: { gt: startedAt } }] };
-    const publicDue = !publicScout.paused && publicScout.nextRunAt <= startedAt;
+    const publicDue = !publicScout.paused && !publicScout.archivedAt &&
+      (!publicScout.expiresAt || publicScout.expiresAt > startedAt) && publicScout.nextRunAt <= startedAt;
     const budget = trigger && trigger.source !== "vercel-fallback" ? tickLimit() : OWNERS_PER_TICK;
     const [privateDue, count] = await Promise.all([
       prisma.marketAgent.findMany({ where: { ...where, id: { not: PUBLIC_SCOUT } }, orderBy: [{ nextRunAt: "asc" }, { id: "asc" }],

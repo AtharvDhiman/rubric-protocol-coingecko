@@ -48,7 +48,7 @@ export function parseCoinGeckoPools(response: CoinGeckoObservation, discovery: "
       change24h: amount(mapping(fields.price_change_percentage)?.h24, true),
       transactions24h: buys === null || sells === null ? null : buys + sells,
       topHolderShare: null, mintAuthority: null, freezeAuthority: null, discovery,
-      endpoint: response.endpoint, sourceUrl: `https://www.geckoterminal.com/solana/pools/${pool}`,
+      endpoint: response.endpoint, sourceDelivery: response.delivery, sourceUrl: `https://www.geckoterminal.com/solana/pools/${pool}`,
     }];
   });
   if (routes.length > 0 && valid.length === 0) throw new Error("No valid Solana pools in CoinGecko response.");
@@ -115,6 +115,6 @@ export async function observeWatchedMint(mint: string): Promise<PoolObservation>
     change24h: amount(mapping(primary.price_change_percentage)?.h24, true),
     transactions24h: buys === null || sells === null ? null : buys + sells,
     topHolderShare: null, mintAuthority: null, freezeAuthority: null, discovery: "watchlist", poolCoverage,
-    endpoint: response.endpoint, sourceUrl: `https://www.geckoterminal.com/solana/pools/${primary.address}`,
+    endpoint: response.endpoint, sourceDelivery: response.delivery, sourceUrl: `https://www.geckoterminal.com/solana/pools/${primary.address}`,
   });
 }

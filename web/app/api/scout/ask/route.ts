@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { answerMarketQuestion } from "@/lib/server/market-assistant";
+import { readBoundedJson } from "@/lib/server/bounded-json";
 
 export const runtime = "nodejs";
 export const maxDuration = 35;
@@ -13,9 +14,11 @@ export async function POST(request: Request) {
   if (request.headers.get("origin") !== new URL(request.url).origin) {
     return NextResponse.json({ error: "Origin does not match." }, { status: 403 });
   }
-  let question: string;
-  try { question = inputs.parse(await request.json()).question; }
-  catch { return NextResponse.json({ error: "Ask a research question of at most 500 characters." }, { status: 400 }); }
+  const body = await readBoundedJson(request, 4096);
+  if (!body.ok) return NextResponse.json({ error: "Could not read the research request." }, { status: body.status });
+  const parsed = inputs.safeParse(body.value);
+  if (!parsed.success) return NextResponse.json({ error: "Ask a research question of at most 500 characters." }, { status: 400 });
+  const { question } = parsed.data;
   try {
     const who = (request.headers.get("x-vercel-forwarded-for") ?? "local").split(",")[0].trim();
     const hour = new Date().toISOString().slice(0, 13);

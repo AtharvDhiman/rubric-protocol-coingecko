@@ -11,13 +11,15 @@ import { checkCoinGeckoWebSocket, coinGeckoAccountSummary } from "@/lib/server/c
 import { ensurePublicScout, PUBLIC_SCOUT, runMarketScout } from "@/lib/server/market-orchestrator";
 import { isSolanaAddress } from "@/lib/server/market-pools";
 import { acquireAutomationLease, releaseAutomationLease } from "@/lib/server/automation-lease";
+import { changeTelegramSubscription, telegramPreferences } from "@/lib/server/scout-telegram";
+import { readBoundedJson } from "@/lib/server/bounded-json";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
 const reply = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 async function scoutState(wallet: string) {
-  const [agent, notifications] = await Promise.all([
+  const [agent, notifications, telegram] = await Promise.all([
     prisma.marketAgent.findUnique({ where: { id: wallet }, include: {
       runs: { take: 8, orderBy: { startedAt: "desc" }, include: { snapshots: { take: 20 } } },
     } }),
@@ -25,9 +27,10 @@ async function scoutState(wallet: string) {
       orderBy: [{ readAt: { sort: "asc", nulls: "first" } }, { createdAt: "desc" }], take: 25,
       select: { id: true, kind: true, message: true, taskId: true, createdAt: true, readAt: true },
     }),
+    telegramPreferences(wallet),
   ]);
   return { agent: agent ? { ...agent, expired: Boolean(agent.expiresAt && agent.expiresAt.getTime() <= Date.now()) } : null,
-    notifications };
+    notifications, telegram };
 }
 
 async function changeRule(wallet: string, config: z.infer<typeof scoutConfigSchema> | null) {
@@ -68,10 +71,9 @@ export async function POST(request: Request) {
   if (DEMO_MODE) return reply("Persistent monitoring requires a database.", 503);
   const origin = new URL(request.url).origin;
   if (request.headers.get("origin") !== origin) return reply("Origin does not match.", 403);
-  const raw = await request.text();
-  if (raw.length > 10_000) return reply("Request too large.", 413);
-  let parsed;
-  try { parsed = signedCommandSchema.safeParse(JSON.parse(raw)); } catch { return reply("Invalid JSON.", 400); }
+  const body = await readBoundedJson(request, 10_000);
+  if (!body.ok) return reply(body.status === 413 ? "Request too large." : "Invalid JSON.", body.status);
+  const parsed = signedCommandSchema.safeParse(body.value);
   if (!parsed.success) return reply("Invalid market command.", 400);
   const { wallet, nonce, issuedAt, command, signature } = parsed.data;
   if (!isSolanaAddress(wallet) || Math.abs(Date.now() - Date.parse(issuedAt)) > 120_000) return reply("Sign a fresh request.", 401);
@@ -95,6 +97,11 @@ export async function POST(request: Request) {
     }
     if (command.action === "configure" || command.action === "archive") {
       return await changeRule(wallet, command.action === "configure" ? command.config : null);
+    }
+    if (command.action === "telegram_start" || command.action === "telegram_confirm" ||
+        command.action === "telegram_preferences" || command.action === "telegram_disconnect") {
+      const { status, ...result } = await changeTelegramSubscription(wallet, command);
+      return NextResponse.json(result, { status });
     }
     if (command.action === "check_provider") {
       const [entitlement, webSocket] = await Promise.all([coinGeckoAccountSummary(), checkCoinGeckoWebSocket()]);

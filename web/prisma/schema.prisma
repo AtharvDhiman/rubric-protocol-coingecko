@@ -230,7 +230,56 @@ model ScoutNotification {
   taskId    String?
   createdAt DateTime @default(now())
   readAt    DateTime?
+  severity  String?
+  details   Json?
+  telegramDelivery TelegramDelivery?
 
   @@unique([wallet, eventKey])
   @@index([wallet, createdAt])
+}
+
+model MarketStreamHealth {
+  id             String    @id
+  status         String
+  heartbeatAt    DateTime
+  lastProviderAt DateTime?
+  subscriptions  Int
+  dropped        Int
+}
+
+model MarketStreamEvent {
+  id         String   @id
+  channel    String
+  subject    String
+  providerAt DateTime
+  receivedAt DateTime
+  evidence   Json
+
+  @@index([receivedAt])
+}
+
+model TelegramSubscription {
+  wallet          String    @id
+  claimId         String?
+  claimHash       String?   @unique
+  claimExpiresAt  DateTime?
+  pendingChatId   String?
+  chatId          String?
+  enabledAt       DateTime?
+  lastAttemptAt   DateTime?
+  highOnly        Boolean   @default(false)
+  cooldownMinutes Int       @default(30)
+}
+
+model TelegramDelivery {
+  notificationId String            @id
+  notification   ScoutNotification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  wallet         String
+  state          String
+  attempts       Int
+  nextAt         DateTime?
+  updatedAt      DateTime          @updatedAt
+  reason         String?
+
+  @@index([wallet, updatedAt])
 }

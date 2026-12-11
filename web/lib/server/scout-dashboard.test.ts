@@ -15,7 +15,7 @@ const db = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({ prisma: db }));
 vi.mock("@/lib/demo", () => ({ DEMO_MODE: false }));
 vi.mock("./market-orchestrator", () => ({ PUBLIC_SCOUT: "public", SCOUT_HEARTBEAT: "scheduler" }));
-vi.mock("./coingecko-client", () => ({ coinGeckoAppLimits: () => ({ daily: 400, monthly: 6000 }) }));
+vi.mock("./coingecko-client", () => ({ coinGeckoAppLimits: () => ({ daily: 400, monthly: 6000 }), coinGeckoServiceProfile: () => ({ demo: false }) }));
 
 describe("public Scout dashboard", () => {
   beforeEach(() => {

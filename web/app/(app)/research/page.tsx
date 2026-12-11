@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { TokenEvidencePanel } from "@/components/TokenEvidencePanel";
+import { MarketRiskIntelligence } from "@/components/MarketRiskIntelligence";
+import type { RiskIndicator } from "@/lib/market-risk";
 import type { TokenEvidence } from "@/lib/research-evidence";
 import { useState, useSyncExternalStore } from "react";
 import { reviewPolicy, type ResearchPolicy } from "@/lib/research-policy";
@@ -21,9 +23,12 @@ type Report = {
   pools: Array<{ address: string; name: string; reserveUsd: number | null; volume24hUsd: number | null; sourceUrl: string }>;
   poolCoverage?: ReturnType<typeof summarizePoolReserves>;
   riskFlags: string[];
+  indicators?: RiskIndicator[];
   sources: Array<{ label: string; url: string }>;
   attribution: string;
   fetchedAt: string;
+  sourcePlan?: "pro" | "demo";
+  delivery?: "fresh-rest" | "cached-rest" | "shared-rest";
 };
 
 const DEMO_MINTS = [
@@ -249,6 +254,10 @@ export default function ResearchPage() {
             ["Top pool 24h change", active.token.priceChange24h === null ? "Unavailable" : `${active.token.priceChange24h.toFixed(2)}%`],
           ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>
+        {active.sourcePlan === "demo" && <p role="status">CoinGecko Demo data. Some historic and holder inputs may be unavailable.</p>}
+        {active.delivery && <p className="app-small-note">{active.delivery === "cached-rest" ? "Cached CoinGecko REST observation"
+          : active.delivery === "shared-rest" ? "Shared in-flight CoinGecko REST observation" : "Fresh CoinGecko REST observation"}</p>}
+        <MarketRiskIntelligence indicators={active.indicators ?? []} />
         <TokenEvidencePanel evidence={active.evidence} />
         <div className="app-research-sources">
           <section aria-labelledby="screening-findings">

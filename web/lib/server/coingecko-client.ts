@@ -1,8 +1,11 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 
-type Kind = "token" | "settlement_token" | "settlement_trades" | "new_pools" | "trending_pools" | "holders" | "ohlcv" | "entitlement";
-const ORIGIN = "https://pro-api.coingecko.com";
+type Kind = "token" | "settlement_token" | "settlement_trades" | "new_pools" | "trending_pools" | "holders" | "ohlcv" | "pool_ohlcv" | "entitlement";
+const origins = { pro: "https://pro-api.coingecko.com", demo: "https://api.coingecko.com" } as const;
+type Provider = keyof typeof origins;
+const demoKinds = new Set<Kind>(["token", "new_pools", "trending_pools", "pool_ohlcv"]);
+const premiumKinds = new Set<Kind>(["holders", "ohlcv"]);
 const COOLDOWN_KEY = "provider:cooldown";
 const paths: Record<Kind, RegExp> = {
   token: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}(?:\?include=top_pools)?$/,
@@ -12,6 +15,7 @@ const paths: Record<Kind, RegExp> = {
   trending_pools: /^\/onchain\/networks\/solana\/trending_pools$/,
   holders: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}\/top_holders\?holders=10$/,
   ohlcv: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}\/ohlcv\/day\?limit=(7|30|90)&currency=usd&before_timestamp=\d{1,12}$/,
+  pool_ohlcv: /^\/onchain\/networks\/solana\/pools\/[1-9A-HJ-NP-Za-km-z]{32,44}\/ohlcv\/day\?limit=30&currency=usd&before_timestamp=\d{1,12}&token=(base|quote)$/,
   entitlement: /^\/key$/,
 };
 
@@ -24,7 +28,15 @@ export class CoinGeckoError extends Error {
 const inFlight = new Map<string, Promise<CoinGeckoObservation>>();
 const cache = new Map<string, { expires: number; value: CoinGeckoObservation }>();
 let upstreamRetryAt = 0;
-export type CoinGeckoObservation = { data: unknown; endpoint: string; retrievedAt: string };
+export type CoinGeckoObservation = { data: unknown; endpoint: string; retrievedAt: string; sourcePlan?: Provider; delivery?: "fresh-rest" | "cached-rest" | "shared-rest" };
+const restrictedUntil = new Map<Kind, number>();
+
+export function coinGeckoServiceProfile() {
+  const demo = process.env.COINGECKO_MODE === "demo" || (!process.env.COINGECKO_API_KEY && Boolean(process.env.COINGECKO_DEMO_API_KEY));
+  return { demo, conserve: demo || process.env.COINGECKO_CONSERVE === "true",
+    premiumDisabled: demo || process.env.COINGECKO_DISABLE_PREMIUM === "true",
+    fallbackConfigured: Boolean(process.env.COINGECKO_DEMO_API_KEY) };
+}
 
 function budget(value: string | undefined, fallback: number) {
   const limit = Number(value);
@@ -32,9 +44,10 @@ function budget(value: string | undefined, fallback: number) {
 }
 
 export function coinGeckoAppLimits() {
-  return { daily: budget(process.env.COINGECKO_DAILY_BUDGET, 400),
-    monthly: budget(process.env.COINGECKO_MONTHLY_BUDGET, 6000),
-    minute: budget(process.env.COINGECKO_MINUTE_BUDGET, 45) };
+  const conserve = coinGeckoServiceProfile().conserve;
+  return { daily: budget(process.env.COINGECKO_DAILY_BUDGET, conserve ? 100 : 400),
+    monthly: budget(process.env.COINGECKO_MONTHLY_BUDGET, conserve ? 2500 : 6000),
+    minute: budget(process.env.COINGECKO_MINUTE_BUDGET, conserve ? 15 : 45) };
 }
 
 export function retryAfterMs(value: string | null, now: number) {
@@ -75,14 +88,14 @@ async function reserve(kind: Kind, now: Date) {
   });
 }
 
-async function request(path: string, kind: Kind): Promise<CoinGeckoObservation> {
-  const secret = process.env.COINGECKO_API_KEY;
+async function request(path: string, kind: Kind, provider: Provider): Promise<CoinGeckoObservation> {
+  const secret = provider === "pro" ? process.env.COINGECKO_API_KEY : process.env.COINGECKO_DEMO_API_KEY;
   if (!secret) throw new CoinGeckoError(503);
   if (upstreamRetryAt > Date.now()) throw new CoinGeckoError(429, upstreamRetryAt - Date.now());
-  const endpoint = `${ORIGIN}/api/v3${path}`;
+  const endpoint = `${origins[provider]}/api/v3${path}`;
   await reserve(kind, new Date());
   const response = await fetch(endpoint, {
-    headers: { "x-cg-pro-api-key": secret, accept: "application/json" },
+    headers: { [provider === "pro" ? "x-cg-pro-api-key" : "x-cg-demo-api-key"]: secret, accept: "application/json" },
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(10_000),
@@ -102,22 +115,44 @@ async function request(path: string, kind: Kind): Promise<CoinGeckoObservation> 
     throw new CoinGeckoError(response.status, delay);
   }
   const data: unknown = await response.json();
-  return { data, endpoint, retrievedAt: new Date().toISOString() };
+  return { data, endpoint, retrievedAt: new Date().toISOString(), sourcePlan: provider, delivery: "fresh-rest" };
+}
+
+async function requestWithCapability(path: string, kind: Kind) {
+  const profile = coinGeckoServiceProfile();
+  if (premiumKinds.has(kind) && (profile.premiumDisabled || (restrictedUntil.get(kind) ?? 0) > Date.now())) {
+    throw new CoinGeckoError(403);
+  }
+  if (profile.demo) {
+    if (!demoKinds.has(kind)) throw new CoinGeckoError(403);
+    return request(path, kind, "demo");
+  }
+  const canFallback = profile.fallbackConfigured && demoKinds.has(kind);
+  if (canFallback && (restrictedUntil.get(kind) ?? 0) > Date.now()) return request(path, kind, "demo");
+  try {
+    return await request(path, kind, "pro");
+  } catch (error) {
+    if (!(error instanceof CoinGeckoError) || ![401, 403].includes(error.status)) throw error;
+    if (canFallback || premiumKinds.has(kind)) restrictedUntil.set(kind, Date.now() + 15 * 60_000);
+    if (!canFallback) throw error;
+    return request(path, kind, "demo");
+  }
 }
 
 export async function coinGeckoRequest(path: string, kind: Kind, ttlMs = 0) {
   if (!paths[kind].test(path)) throw new Error("CoinGecko endpoint is outside the allowlist.");
   // Settlement and account checks bypass cache and in-flight research requests.
-  if (ttlMs === 0) return request(path, kind);
-  const cached = cache.get(path);
-  if (cached && cached.expires > Date.now()) return cached.value;
-  const active = inFlight.get(path);
-  if (active) return active;
-  const pending = request(path, kind).then(result => {
+  if (ttlMs === 0) return requestWithCapability(path, kind);
+  const cacheKey = (coinGeckoServiceProfile().demo ? "demo:" : "pro:") + path;
+  const cached = cache.get(cacheKey);
+  if (cached && cached.expires > Date.now()) return { ...cached.value, delivery: "cached-rest" } as const;
+  const active = inFlight.get(cacheKey);
+  if (active) return { ...await active, delivery: "shared-rest" } as const;
+  const pending = requestWithCapability(path, kind).then(result => {
     if (cache.size >= 128) cache.delete(cache.keys().next().value!);
-    cache.set(path, { value: result, expires: Date.now() + ttlMs });
+    cache.set(cacheKey, { value: result, expires: Date.now() + ttlMs });
     return result;
-  }).finally(() => inFlight.delete(path));
-  inFlight.set(path, pending);
+  }).finally(() => inFlight.delete(cacheKey));
+  inFlight.set(cacheKey, pending);
   return pending;
 }
