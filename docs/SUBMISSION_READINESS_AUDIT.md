@@ -37,6 +37,13 @@ Scores use the five criteria listed by Superteam at equal weight. Autonomy and g
 - The standard Anchor run built the audited source and passed 49 local-validator integration cases. Two cases require the separate short-grace build. The baseline web run passed 968 tests with seven credential-dependent model tests skipped. There were zero web failures.
 - The legacy repository-root Prettier script reported formatting differences in 148 files in the audited baseline. The web CI uses ESLint. The audit leaves the existing formatting differences outside this repair.
 
+## Regression checks
+
+- After the application fixes, the web suite recorded 986 passing tests, zero failures and seven optional model tests skipped. ESLint, TypeScript, Prisma validation and the production build completed.
+- The short-grace local-validator build passed all 51 integration tests. The generated Anchor account types initially rejected explicit PDA arguments passed to `.accounts()`. The test harness now uses Anchor’s typed `.accountsPartial()` API for those overrides. Root TypeScript and the 51-test short-grace rerun both passed.
+- The protected preview preserved a nine-decimal threshold through the assistant and draft editor, refused a liquidity condition without a generated draft, warned for a malformed URL threshold, and rendered the draft at 1,440 and 390 pixels without horizontal overflow.
+- The main application revision served the updated demo, three attributed WOJAK pools, the correct draft link and all four matching evidence hashes on the public Vercel alias. The first Linux GitHub run detected a platform-dependent lockfile mismatch. The lockfile was regenerated from a clean input using the Linux CI toolchain with scoped WebSocket overrides.
+
 ## Remaining weaknesses and blockers
 
 - **Required submission artifact.** Publish a current, publicly viewable video of at most three minutes. It should show the upgraded Scout, missing evidence and the live receipts. The repository contains a script and four README screenshots, and the older local cut lacks the upgraded flow. Superteam submission is a separate owner-authorized action. [Submission requirements](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data) · [Video script](DEMO_VIDEO_SCRIPT.md)

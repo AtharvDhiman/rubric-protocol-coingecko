@@ -87,3 +87,7 @@ The failed-run filter kept the completed leaderboard visible. The inclusive date
 | Guided demo after the dashboard update | 94 ms | 141 ms |
 
 Each sample used 15 serial production requests after one warm-up from the same client. The nearest-rank 95th percentile is the slowest observation at this sample size. Market Scout was slower in this sample. The measurement includes network and server timing. Sustained-load, database, bundle and cache-hit benchmarks remain unmeasured.
+
+## Independent audit on 11 December 2026
+
+The [submission-readiness audit](SUBMISSION_READINESS_AUDIT.md) records the independent source and live checks. The post-fix web suite passed 986 tests with seven optional judge cases skipped. The default Anchor suite passed 49 tests with the two grace-only cases pending. The short-grace suite passed all 51, including after fixing the generated account types in the test harness. The audit checked database migration SQL on PostgreSQL 18 and independently verified four finalized Devnet transactions against Solana RPC.

@@ -193,7 +193,7 @@ describe("rubric: initialize_config gate (runs before setup)", () => {
     await expectError(
       program.methods
         .initializeConfig(stranger.publicKey, anyKey(), FEE_BPS, stranger.publicKey)
-        .accounts(initAccounts(stranger.publicKey))
+        .accountsPartial(initAccounts(stranger.publicKey))
         .signers([stranger])
         .rpc(),
       "NotAdmin"
@@ -210,7 +210,7 @@ describe("rubric: initialize_config gate (runs before setup)", () => {
     await expectError(
       program.methods
         .initializeConfig(anyKey(), anyKey(), 1_001, anyKey())
-        .accounts(initAccounts(upgradeAuthority.publicKey))
+        .accountsPartial(initAccounts(upgradeAuthority.publicKey))
         .rpc(),
       "FeeTooHigh"
     );
@@ -290,7 +290,7 @@ describe("rubric", () => {
         new BN(opts?.bounty ?? 25 * ONE_USDC),
         new BN(now + (opts?.deadlineOffsetSeconds ?? 3600))
       )
-      .accounts({
+      .accountsPartial({
         creator: creator.publicKey,
         config: configPda,
         limits: limitsPda,
@@ -311,7 +311,7 @@ describe("rubric", () => {
   async function submitWork(task: PublicKey, by = worker, ata = workerAta) {
     await program.methods
       .submitWork(SUBMISSION_HASH)
-      .accounts({
+      .accountsPartial({
         worker: by.publicKey,
         task,
         mint,
@@ -330,7 +330,7 @@ describe("rubric", () => {
   ) {
     return program.methods
       .submitVerdict(approved, confidence, REASONING_HASH)
-      .accounts({
+      .accountsPartial({
         verifier: signer.publicKey,
         config: configPda,
         task,
@@ -417,7 +417,7 @@ describe("rubric", () => {
         FEE_BPS,
         feeDestination.publicKey
       )
-      .accounts({
+      .accountsPartial({
         admin: admin.publicKey,
         config: configPda,
         program: program.programId,
@@ -445,7 +445,7 @@ describe("rubric", () => {
 
   /** initialize_limits, signed by the admin (the provider wallet) unless told otherwise. */
   function initializeLimitsCall(maxBounty: number, signer?: Keypair) {
-    const call = program.methods.initializeLimits(new BN(maxBounty)).accounts({
+    const call = program.methods.initializeLimits(new BN(maxBounty)).accountsPartial({
       admin: (signer ?? admin).publicKey,
       config: configPda,
       limits: limitsPda,
@@ -605,7 +605,7 @@ describe("rubric", () => {
     const before = await balanceOf(creatorAta);
     await program.methods
       .reclaimExpired()
-      .accounts({
+      .accountsPartial({
         creator: creator.publicKey,
         task,
         mint,
@@ -691,7 +691,7 @@ describe("rubric", () => {
     await expectError(
       program.methods
         .createTask(taskId, RUBRIC_HASH, new BN(0), new BN(now + 3600))
-        .accounts({
+        .accountsPartial({
           creator: creator.publicKey,
           config: configPda,
           limits: limitsPda,
@@ -724,7 +724,7 @@ describe("rubric", () => {
     await expectError(
       program.methods
         .reclaimExpired()
-        .accounts({
+        .accountsPartial({
           creator: creator.publicKey,
           task,
           mint,
@@ -749,7 +749,7 @@ describe("rubric", () => {
     await expectError(
       program.methods
         .reclaimExpired()
-        .accounts({
+        .accountsPartial({
           creator: creator.publicKey,
           task,
           mint,
@@ -795,7 +795,7 @@ describe("rubric", () => {
     const code = await expectFailure(
       program.methods
         .createTask(taskId, RUBRIC_HASH, new BN(ONE_USDC), new BN(now + 3600))
-        .accounts({
+        .accountsPartial({
           creator: creator.publicKey,
           config: configPda,
           limits: limitsPda,
@@ -838,7 +838,7 @@ describe("rubric", () => {
           new BN(MAX_BOUNTY + 1),
           new BN(now + 3600)
         )
-        .accounts({
+        .accountsPartial({
           creator: creator.publicKey,
           config: configPda,
           limits: limitsPda,
@@ -869,7 +869,7 @@ describe("rubric", () => {
           new BN(ONE_USDC),
           new BN(now + 3600)
         )
-        .accounts({
+        .accountsPartial({
           creator: creator.publicKey,
           config: configPda,
           limits: limitsPda,
@@ -894,7 +894,7 @@ describe("rubric", () => {
     await expectError(
       program.methods
         .reclaimExpired()
-        .accounts({
+        .accountsPartial({
           creator: attacker.publicKey,
           task,
           mint,
@@ -918,7 +918,7 @@ describe("rubric", () => {
     await expectError(
       program.methods
         .reclaimExpired()
-        .accounts({
+        .accountsPartial({
           creator: creator.publicKey,
           task,
           mint,
@@ -941,7 +941,7 @@ describe("rubric", () => {
     await expectError(
       program.methods
         .setVerifierAuthority(attacker.publicKey)
-        .accounts({ admin: attacker.publicKey, config: configPda })
+        .accountsPartial({ admin: attacker.publicKey, config: configPda })
         .signers([attacker])
         .rpc(),
       "NotAdmin"
@@ -991,7 +991,7 @@ describe("rubric", () => {
           new BN(opts.bounty ?? ONE_USDC),
           new BN(opts.deadline ?? now + 3600)
         )
-        .accounts({
+        .accountsPartial({
           creator: creator.publicKey,
           config: configPda,
           limits: opts.limits ?? limitsPda,
@@ -1022,7 +1022,7 @@ describe("rubric", () => {
   ) {
     return program.methods
       .submitVerdict(approved, 95, REASONING_HASH)
-      .accounts({
+      .accountsPartial({
         verifier: verifier.publicKey,
         config: configPda,
         task,
@@ -1055,7 +1055,7 @@ describe("rubric", () => {
     await expectFailure(
       program.methods
         .initializeConfig(attacker.publicKey, mint, FEE_BPS, attacker.publicKey)
-        .accounts({
+        .accountsPartial({
           admin: admin.publicKey,
           config: configPda,
           program: program.programId,
@@ -1244,7 +1244,7 @@ describe("rubric", () => {
           new BN(10 * ONE_USDC),
           new BN(Math.floor(Date.now() / 1000) + 3600)
         )
-        .accounts({
+        .accountsPartial({
           creator: creator.publicKey,
           config: configPda,
           limits: limitsPda,
@@ -1291,7 +1291,7 @@ describe("rubric", () => {
         new BN(10 * ONE_USDC),
         new BN(Math.floor(Date.now() / 1000) + 3600)
       )
-      .accounts({
+      .accountsPartial({
         creator: poster.publicKey,
         config: configPda,
         limits: limitsPda,
@@ -1365,7 +1365,7 @@ describe("rubric", () => {
   function setFeeDestinationCall(newDestination: PublicKey, signer?: Keypair) {
     const call = program.methods
       .setFeeDestination(newDestination)
-      .accounts({
+      .accountsPartial({
         admin: (signer ?? admin).publicKey,
         config: configPda,
       });
@@ -1553,7 +1553,7 @@ describe("rubric", () => {
   const reclaimCall = (task: PublicKey) =>
     program.methods
       .reclaimExpired()
-      .accounts({
+      .accountsPartial({
         creator: creator.publicKey,
         task,
         mint,
@@ -1669,13 +1669,13 @@ describe("rubric", () => {
   const setMaxBountyCall = (value: number, signer?: Keypair) => {
     const call = program.methods
       .setMaxBounty(new BN(value))
-      .accounts({ admin: (signer ?? admin).publicKey, config: configPda, limits: limitsPda });
+      .accountsPartial({ admin: (signer ?? admin).publicKey, config: configPda, limits: limitsPda });
     return signer ? call.signers([signer]) : call;
   };
   const setPausedCall = (paused: boolean, signer?: Keypair) => {
     const call = program.methods
       .setPaused(paused)
-      .accounts({ admin: (signer ?? admin).publicKey, config: configPda, limits: limitsPda });
+      .accountsPartial({ admin: (signer ?? admin).publicKey, config: configPda, limits: limitsPda });
     return signer ? call.signers([signer]) : call;
   };
 
