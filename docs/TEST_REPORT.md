@@ -129,3 +129,7 @@ The web suite passed 1,064 tests across 62 files, with seven opt-in tests skippe
 ## Final release security verification
 
 Production revision `e9189ad` passed its protected pre-merge checks. The isolated web suite passed 1,073 tests across 64 files, with seven opt-in judge cases skipped. The current Devnet executable passed 50 tests on Agave 4.4.1, with two short-grace-only cases skipped. Thirteen migrations and the stream role grants passed in isolated PostgreSQL 18. Local and production browser evidence and ZAP results appear in the [final release security report](FINAL_RELEASE_SECURITY_VERIFICATION.md).
+
+## Targeted security closure
+
+The latest candidate passed 1,075 tests across 65 web test files, with seven opt-in skips, plus ESLint, TypeScript and the production build. The Vercel Linux build checked 35 server traces and found no native bigint-buffer loader. Passive ZAP returned zero alerts on five isolated routes. Desktop and mobile production smoke checks and isolated Phantom and Solflare signing fixtures passed. The production reviewer HOLD, finalized payout and finalized refund were independently reverified. [Closure evidence](FINAL_RELEASE_SECURITY_VERIFICATION.md) · [Required security checks](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48832038244)
