@@ -1,5 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "rubric-scout": { "schedule": "15,45 * * * *", "path": "/api/cron/scout", "requestMethod": "GET" }
+  },
   "crons": [
     { "path": "/api/cron/monitor", "schedule": "0 6 * * *" },
     { "path": "/api/cron/scout", "schedule": "0 1 * * *" },

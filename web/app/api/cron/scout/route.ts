@@ -4,7 +4,7 @@ import { DEMO_MODE } from "@/lib/demo";
 import { runMarketSchedule } from "@/lib/server/market-orchestrator";
 import { authenticateScoutScheduler } from "@/lib/server/scout-scheduler-auth";
 import { authenticateSecondaryClock } from "@/lib/server/scout-secondary-auth";
-import { githubClockTimes, vercelScoutClock, type ScoutTrigger } from "@/lib/scout-clock";
+import { githubClockTimes, vercelScheduledScout, vercelScoutClock, type ScoutTrigger } from "@/lib/scout-clock";
 import { drainTelegramDeliveries } from "@/lib/server/scout-telegram";
 
 export const runtime = "nodejs";
@@ -38,6 +38,12 @@ export async function GET(request: Request) {
   if (!secret || DEMO_MODE) return NextResponse.json({ error: "Scheduler unavailable." }, { status: 503 });
   if (!timingSafeEqual(digest(request.headers.get("authorization") ?? ""), digest("Bearer " + secret))) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  }
+  if (request.headers.has("ce-type")) {
+    const scheduled = vercelScheduledScout(request.headers, new Date());
+    return scheduled
+      ? dispatch(scheduled)
+      : NextResponse.json({ error: "Unrecognized Scout schedule event." }, { status: 400 });
   }
   const trigger = vercelScoutClock(
     request.headers.get("user-agent"), request.headers.get("x-vercel-cron-schedule"), new Date(),

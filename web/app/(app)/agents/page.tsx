@@ -121,6 +121,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       {data && <>
         <dl className="scout-metrics">
           <div><dt>GitHub clock · every 15 minutes</dt><dd>{data.github.state === "awaiting" ? "Awaiting first clock event" : data.github.state === "overdue" ? "Overdue" : "Recently observed"}</dd></div>
+          <div><dt>Vercel schedule · every 30 minutes</dt><dd>{data.vercelSchedule.state === "awaiting" ? "Awaiting first clock event" : data.vercelSchedule.state === "overdue" ? "Overdue" : "Recently observed"}</dd></div>
           <div><dt>Vercel fallback · every 3 hours</dt><dd>{data.fallback.state === "awaiting" ? "Awaiting first fallback" : data.fallback.state === "overdue" ? "Overdue" : "Recently observed"}</dd></div>
           <div><dt>Independent secondary clock</dt><dd>{!data.secondary.configured ? "Unconfigured" : data.secondary.state === "awaiting" ? "Awaiting first clock event" : data.secondary.state === "overdue" ? "Overdue" : "Recently observed"}</dd></div>
           <div><dt>Due at last scheduler check</dt><dd>{data.heartbeat?.completedAt ? data.heartbeat.due : "Awaiting a result"}</dd></div>
@@ -129,7 +130,8 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       </>}
       {data?.ticks.length ? <ul>{data.ticks.map(tick => {
         const workflowId = tick.workflowRunId ?? (/^github/.test(tick.source) ? tick.id : null);
-        const source = tick.source === "vercel-fallback" ? "Vercel fallback"
+        const source = tick.source === "vercel-schedule" ? "Vercel schedule"
+          : tick.source === "vercel-fallback" ? "Vercel fallback"
           : tick.source === "github-schedule" ? "GitHub clock"
           : tick.source === "github-rerun" ? "GitHub rerun" : "Independent secondary clock";
         return <li key={tick.id}>
