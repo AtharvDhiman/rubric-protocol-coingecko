@@ -12,6 +12,20 @@ export type ScoutTrigger = {
 const MINUTE_MS = 60_000;
 export const SCOUT_CLOCK_MINUTES = [7, 22, 37, 52];
 export const SCOUT_CLOCK_PERIOD_MS = 15 * MINUTE_MS;
+export const VERCEL_SCOUT_HOURS = [1, 4, 7, 10, 13, 16, 19, 22];
+export const VERCEL_SCOUT_PERIOD_MS = 3 * 60 * MINUTE_MS;
+export const VERCEL_SCOUT_WINDOW_MS = 60 * MINUTE_MS;
+
+export function vercelScoutClock(userAgent: string | null, schedule: string | null, now: Date): ScoutTrigger | undefined {
+  const hour = now.getUTCHours();
+  if (userAgent !== "vercel-cron/1.0" || !VERCEL_SCOUT_HOURS.includes(hour) || schedule !== ("0 " + hour + " * * *")) return;
+  const expectedAt = new Date(now);
+  expectedAt.setUTCMinutes(0, 0, 0);
+  const window = expectedAt.toISOString().slice(0, 13);
+  // Keep the original daily ID to deduplicate replays of the existing 07:00 window.
+  const id = "vercel:" + (hour === 7 ? window.slice(0, 10) : window);
+  return { id, source: "vercel-fallback", expectedAt };
+}
 
 export function githubClockTimes(expression: string | null, submitted: string | null, issuedAt: number) {
   if (!submitted || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(submitted)) return {};

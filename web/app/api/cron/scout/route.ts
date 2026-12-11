@@ -4,7 +4,7 @@ import { DEMO_MODE } from "@/lib/demo";
 import { runMarketSchedule } from "@/lib/server/market-orchestrator";
 import { authenticateScoutScheduler } from "@/lib/server/scout-scheduler-auth";
 import { authenticateSecondaryClock } from "@/lib/server/scout-secondary-auth";
-import { githubClockTimes, type ScoutTrigger } from "@/lib/scout-clock";
+import { githubClockTimes, vercelScoutClock, type ScoutTrigger } from "@/lib/scout-clock";
 import { drainTelegramDeliveries } from "@/lib/server/scout-telegram";
 
 export const runtime = "nodejs";
@@ -39,13 +39,10 @@ export async function GET(request: Request) {
   if (!timingSafeEqual(digest(request.headers.get("authorization") ?? ""), digest("Bearer " + secret))) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
-  const now = new Date();
-  const isVercelClock = now.getUTCHours() === 7 && request.headers.get("user-agent") === "vercel-cron/1.0" &&
-    request.headers.get("x-vercel-cron-schedule") === "0 7 * * *";
-  if (!isVercelClock) return dispatch();
-  const expectedAt = new Date(now);
-  expectedAt.setUTCMinutes(0, 0, 0);
-  return dispatch({ id: "vercel:" + now.toISOString().slice(0, 10), source: "vercel-fallback", expectedAt });
+  const trigger = vercelScoutClock(
+    request.headers.get("user-agent"), request.headers.get("x-vercel-cron-schedule"), new Date(),
+  );
+  return dispatch(trigger);
 }
 
 export async function POST(request: Request) {

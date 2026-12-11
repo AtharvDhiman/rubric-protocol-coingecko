@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { DEMO_MODE } from "@/lib/demo";
-import { clockHealth } from "@/lib/scout-clock";
+import { clockHealth, VERCEL_SCOUT_PERIOD_MS, VERCEL_SCOUT_WINDOW_MS } from "@/lib/scout-clock";
 import { SAMPLE_ROW_WHERE } from "@/lib/sample-data";
 import { PUBLIC_SCOUT, SCOUT_HEARTBEAT } from "./market-orchestrator";
 import { coinGeckoAppLimits, coinGeckoServiceProfile } from "./coingecko-client";
@@ -63,7 +63,7 @@ export async function readScoutDashboard(filters: { mint?: string; from?: Date; 
   const held = states.find(row => row.state === "HELD")?._count.id ?? 0;
   const now = new Date();
   const github = { ...clockHealth(githubTick ?? null, now), last: githubTick };
-  const fallback = { ...clockHealth(fallbackTick ?? null, now, 86_400_000, 3_600_000), last: fallbackTick };
+  const fallback = { ...clockHealth(fallbackTick ?? null, now, VERCEL_SCOUT_PERIOD_MS, VERCEL_SCOUT_WINDOW_MS), last: fallbackTick };
   const secondary = { ...clockHealth(secondaryTick ?? null, now), last: secondaryTick,
     configured: Boolean(process.env.SCOUT_WORKER_SECRET) };
   return { agent, runs, snapshots, riskEvents, verdicts, complete, failed, approved, rejected, held, heartbeat, ticks, github, fallback, secondary,

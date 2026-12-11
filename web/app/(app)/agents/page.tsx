@@ -61,7 +61,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
     {data ? <section className="app-card">
       <h2>Public agent status</h2>
       <ScoutRefresh />
-      <p>{data.agent?.paused ? "Paused" : data.agent ? "Scheduled" : "Awaiting first run"} · {data.agent?.intervalMinutes ? `Public observations every ${data.agent.intervalMinutes} minutes` : "Daily at 07:00 UTC"}</p>
+      <p>{data.agent?.paused ? "Paused" : data.agent ? "Scheduled" : "Awaiting first run"} · {data.agent?.intervalMinutes ? `Public observations due every ${data.agent.intervalMinutes} minutes` : "Background checks scheduled"}</p>
       <p>Last completed {data.agent?.lastRunAt?.toISOString() ?? "Pending"} · Next dispatch window {data.agent?.paused ? "Paused" : data.agent ? nextWindow(data.agent.nextRunAt, Boolean(data.agent.intervalMinutes)) : "First scheduled run"}</p>
       <p>{heartbeatStatus(data.heartbeat)}{data.heartbeat?.completedAt ? ` · ${data.heartbeat.completedAt.toISOString()} · ${data.heartbeat.runs} of ${data.heartbeat.due} due watchlists checked` : ""}</p>
       <p><a href="#scheduler-provenance">Check clock dispatches, completed jobs and backlog</a></p>
@@ -121,7 +121,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       {data && <>
         <dl className="scout-metrics">
           <div><dt>GitHub clock · every 15 minutes</dt><dd>{data.github.state === "awaiting" ? "Awaiting first clock event" : data.github.state === "overdue" ? "Overdue" : "Recently observed"}</dd></div>
-          <div><dt>Vercel fallback · daily at 07:00 UTC</dt><dd>{data.fallback.state === "awaiting" ? "Awaiting first fallback" : data.fallback.state === "overdue" ? "Overdue" : "Recently observed"}</dd></div>
+          <div><dt>Vercel fallback · every 3 hours</dt><dd>{data.fallback.state === "awaiting" ? "Awaiting first fallback" : data.fallback.state === "overdue" ? "Overdue" : "Recently observed"}</dd></div>
           <div><dt>Independent secondary clock</dt><dd>{!data.secondary.configured ? "Unconfigured" : data.secondary.state === "awaiting" ? "Awaiting first clock event" : data.secondary.state === "overdue" ? "Overdue" : "Recently observed"}</dd></div>
           <div><dt>Due at last scheduler check</dt><dd>{data.heartbeat?.completedAt ? data.heartbeat.due : "Awaiting a result"}</dd></div>
         </dl>
@@ -129,7 +129,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       </>}
       {data?.ticks.length ? <ul>{data.ticks.map(tick => {
         const workflowId = tick.workflowRunId ?? (/^github/.test(tick.source) ? tick.id : null);
-        const source = tick.source === "vercel-fallback" ? "Vercel daily fallback"
+        const source = tick.source === "vercel-fallback" ? "Vercel fallback"
           : tick.source === "github-schedule" ? "GitHub clock"
           : tick.source === "github-rerun" ? "GitHub rerun" : "Independent secondary clock";
         return <li key={tick.id}>

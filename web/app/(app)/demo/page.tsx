@@ -104,7 +104,7 @@ export default async function JudgeDemo() {
         {activity?.ticks.length ? <ul className={styles.dispatches}>{activity.ticks.map(tick => <li key={tick.id}>
           <time dateTime={tick.startedAt.toISOString()}>{tick.startedAt.toISOString()}</time>
           {tick.source === "vercel-fallback"
-            ? <span>Vercel daily fallback · <code>{tick.id}</code></span>
+            ? <span>Vercel fallback · <code>{tick.id}</code></span>
             : tick.source === "secondary-clock" ? <span>Independent clock · <code>{tick.id}</code></span>
               : <a href={"https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/" + (tick.workflowRunId ?? tick.id)}>GitHub clock run {tick.workflowRunId ?? tick.id}</a>}
           <span>{tick.outcome.replaceAll("_", " ")} · {tick.processed} of {tick.due} due attempted
