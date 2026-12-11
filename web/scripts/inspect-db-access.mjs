@@ -3,7 +3,8 @@ import { Client } from "pg";
 const tables = [
   "Task", "SettlementAttempt", "HumanReviewHold", "AutomationLease", "CoinGeckoUsage",
   "MarketAgent", "MarketRun", "MarketSnapshot", "MarketCommand", "ScoutNotification",
-  "TelegramSubscription", "TelegramDelivery", "MarketStreamHealth", "MarketStreamEvent", "_prisma_migrations",
+  "ScoutHeartbeat", "ScoutTick", "TelegramSubscription", "TelegramDelivery",
+  "MarketStreamHealth", "MarketStreamEvent", "_prisma_migrations",
 ];
 
 const inventory = `
@@ -13,6 +14,7 @@ const inventory = `
     n.oid IS NOT NULL AS schema_exists,
     CASE WHEN n.oid IS NULL THEN NULL ELSE pg_catalog.has_schema_privilege(n.oid, 'CREATE') END AS can_create_in_schema,
     (SELECT jsonb_build_object(
+      'createInDatabase', pg_catalog.has_database_privilege(db.oid, 'CREATE'),
       'databaseOwner', db.datdba = r.oid,
       'superuser', r.rolsuper, 'createRole', r.rolcreaterole, 'createDatabase', r.rolcreatedb,
       'bypassRls', r.rolbypassrls, 'inherit', r.rolinherit
