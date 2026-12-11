@@ -5,14 +5,14 @@ const mocks = vi.hoisted(() => ({
   acquire: vi.fn(), release: vi.fn(), agent: vi.fn(), unfinished: vi.fn(), upsert: vi.fn(),
   runUpdate: vi.fn(), agentUpdate: vi.fn(), snapshots: vi.fn(), transaction: vi.fn(), discover: vi.fn(),
   watch: vi.fn(), publicUpsert: vi.fn(), due: vi.fn(), count: vi.fn(), heartbeat: vi.fn(), cleanup: vi.fn(),
-  claim: vi.fn(), tick: vi.fn(),
+  claim: vi.fn(), tick: vi.fn(), recover: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({ prisma: {
   marketAgent: { findUnique: mocks.agent, update: mocks.agentUpdate, upsert: mocks.publicUpsert, findMany: mocks.due, count: mocks.count },
   marketRun: { findFirst: mocks.unfinished, upsert: mocks.upsert, update: mocks.runUpdate },
   marketSnapshot: { createMany: mocks.snapshots }, $transaction: mocks.transaction,
   scoutHeartbeat: { upsert: mocks.heartbeat, update: mocks.heartbeat },
-  scoutTick: { createMany: mocks.claim, update: mocks.tick },
+  scoutTick: { createMany: mocks.claim, update: mocks.tick, updateMany: mocks.recover },
 } }));
 vi.mock("./automation-lease", () => ({ acquireAutomationLease: mocks.acquire, releaseAutomationLease: mocks.release }));
 vi.mock("./market-pools", () => ({ discoverMarketPools: mocks.discover, enrichPool: vi.fn(), observeWatchedMint: mocks.watch }));
@@ -27,6 +27,7 @@ beforeEach(() => {
   mocks.upsert.mockResolvedValue({ id: "run1", slot: "slot", status: "queued", attempts: 0 });
   mocks.discover.mockResolvedValue([]);
   mocks.cleanup.mockResolvedValue(undefined);
+  mocks.recover.mockResolvedValue({ count: 0 });
 });
 
 it("keeps a completed dispatch available if optional retention is unavailable", async () => {
@@ -49,7 +50,7 @@ it("prevents provider calls by another invocation that already holds the job lea
 });
 it("prevents duplicate completed slots", async () => {
   mocks.upsert.mockResolvedValueOnce({ id: "existing", status: "succeeded" });
-  expect(await runMarketScout("scout")).toEqual({ status: "succeeded", id: "existing" });
+  expect(await runMarketScout("scout")).toEqual({ status: "already_recorded", id: "existing" });
   expect(mocks.discover).not.toHaveBeenCalled();
 });
 it("reclaims a stale running row after an invocation terminates", async () => {
@@ -113,5 +114,24 @@ it("records public job provenance and expands scheduled capacity to six slots", 
   expect(mocks.due).toHaveBeenCalledWith(expect.objectContaining({ take: 5 }));
   expect(mocks.tick).toHaveBeenCalledWith(expect.objectContaining({
     where: { id: "123" }, data: expect.objectContaining({ outcome: "complete", processed: 1, publicRunId: "run1" }),
+  }));
+});
+
+it("recovers only an interrupted dispatch and keeps locked work in the backlog", async () => {
+  mocks.claim.mockResolvedValue({ count: 0 });
+  mocks.recover.mockResolvedValue({ count: 1 });
+  mocks.publicUpsert.mockResolvedValue({ paused: false, nextRunAt: new Date(0) });
+  mocks.due.mockResolvedValue([{ id: "private" }]);
+  mocks.count.mockResolvedValue(4);
+  mocks.acquire.mockResolvedValueOnce("dispatch").mockResolvedValueOnce(null).mockResolvedValueOnce("private");
+  await runMarketSchedule({ id: "123", source: "github-schedule" });
+  expect(mocks.recover).toHaveBeenCalledWith(expect.objectContaining({
+    where: { id: "123", source: "github-schedule", OR: [
+      { outcome: "error" }, { outcome: "running", startedAt: { lte: expect.any(Date) } },
+    ] },
+    data: expect.objectContaining({ dispatchAttempts: { increment: 1 } }),
+  }));
+  expect(mocks.tick).toHaveBeenCalledWith(expect.objectContaining({
+    data: expect.objectContaining({ due: 4, processed: 1, completed: 1, deferred: 3, publicRunId: null }),
   }));
 });

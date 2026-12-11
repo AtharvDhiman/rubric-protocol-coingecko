@@ -186,8 +186,16 @@ model ScoutTick {
   failed        Int       @default(0)
   publicRunId   String?
   publicOutcome String?
+  expectedAt    DateTime?
+  queuedAt      DateTime?
+  workflowRunId String?
+  workflowAttempt Int?
+  dispatchAttempts Int @default(1)
+  completed     Int?
+  deferred      Int?
 
   @@index([startedAt])
+  @@index([source, startedAt])
 }
 
 model MarketSnapshot {

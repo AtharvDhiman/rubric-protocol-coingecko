@@ -27,6 +27,6 @@ it("records the scheduled fallback under a stable UTC date and keeps other authe
   const authorization = "Bearer test-cron-secret";
   expect((await GET(new Request(url, { headers: { authorization, ...cronHeaders } }))).status).toBe(200);
   expect((await GET(new Request(url, { headers: { authorization } }))).status).toBe(200);
-  expect(run).toHaveBeenNthCalledWith(1, { id: "vercel:2026-12-11", source: "vercel-fallback" });
+  expect(run).toHaveBeenNthCalledWith(1, { id: "vercel:2026-12-11", source: "vercel-fallback", expectedAt: new Date("2026-12-11T07:00:00Z") });
   expect(run).toHaveBeenNthCalledWith(2, undefined);
 });

@@ -23,7 +23,8 @@ function token(changes: Partial<typeof claims> = {}, audience = "https://rubric-
 it("authenticates only the scheduled workflow and separates reruns from clock events", async () => {
   for (const [attempt, source] of [["1", "github-schedule"], ["2", "github-rerun"]]) {
     await expect(authenticateScoutScheduler(`Bearer ${await token({ run_attempt: attempt })}`, async () => keys.publicKey))
-      .resolves.toEqual({ id: "1234", source });
+      .resolves.toEqual({ id: attempt === "1" ? "1234" : "github:1234:2", source,
+        workflowRunId: "1234", workflowAttempt: Number(attempt), issuedAt: expect.any(Number) });
   }
 });
 

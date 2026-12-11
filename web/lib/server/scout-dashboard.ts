@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { DEMO_MODE } from "@/lib/demo";
+import { clockHealth } from "@/lib/scout-clock";
 import { SAMPLE_ROW_WHERE } from "@/lib/sample-data";
 import { PUBLIC_SCOUT, SCOUT_HEARTBEAT } from "./market-orchestrator";
 import { coinGeckoAppLimits } from "./coingecko-client";
@@ -23,7 +24,7 @@ export async function readScoutDashboard(filters: { mint?: string; from?: Date; 
   ] };
   const day = new Date().toISOString().slice(0, 10);
   const prefix = `endpoint:${day}:`;
-  const [agent, runs, snapshots, riskEvents, verdicts, complete, failed, states, daily, monthly, tokens, recent, heartbeat, endpoints, ticks] = await Promise.all([
+  const [agent, runs, snapshots, riskEvents, verdicts, complete, failed, states, daily, monthly, tokens, recent, heartbeat, endpoints, ticks, githubTick, fallbackTick, secondaryTick] = await Promise.all([
     prisma.marketAgent.findUnique({ where: { id: PUBLIC_SCOUT } }),
     prisma.marketRun.findMany({ where: {
       agentId: PUBLIC_SCOUT, startedAt: range,
@@ -52,14 +53,20 @@ export async function readScoutDashboard(filters: { mint?: string; from?: Date; 
       orderBy: { startedAt: "desc" }, take: 30, select: { status: true } }),
     prisma.scoutHeartbeat.findUnique({ where: { id: SCOUT_HEARTBEAT } }),
     prisma.coinGeckoUsage.findMany({ where: { key: { startsWith: prefix } }, orderBy: { key: "asc" }, select: { key: true, count: true } }),
-    prisma.scoutTick.findMany({ orderBy: { startedAt: "desc" }, take: 8 }),
+    prisma.scoutTick.findMany({ orderBy: { startedAt: "desc" }, take: 12 }),
+    prisma.scoutTick.findFirst({ where: { source: "github-schedule" }, orderBy: { startedAt: "desc" } }),
+    prisma.scoutTick.findFirst({ where: { source: "vercel-fallback" }, orderBy: { startedAt: "desc" } }),
+    prisma.scoutTick.findFirst({ where: { source: "secondary-clock" }, orderBy: { startedAt: "desc" } }),
   ]);
   const approved = states.find(row => row.state === "SETTLED")?._count.id ?? 0;
   const rejected = states.find(row => row.state === "REFUNDED")?._count.id ?? 0;
   const held = states.find(row => row.state === "HELD")?._count.id ?? 0;
-  const githubTick = ticks.find(tick => tick.source === "github-schedule");
-  const dispatchOverdue = githubTick ? Date.now() - githubTick.startedAt.getTime() > 45 * 60_000 : false;
-  return { agent, runs, snapshots, riskEvents, verdicts, complete, failed, approved, rejected, held, heartbeat, ticks, dispatchOverdue,
+  const now = new Date();
+  const github = { ...clockHealth(githubTick ?? null, now), last: githubTick };
+  const fallback = { ...clockHealth(fallbackTick ?? null, now, 86_400_000, 3_600_000), last: fallbackTick };
+  const secondary = { ...clockHealth(secondaryTick ?? null, now), last: secondaryTick,
+    configured: Boolean(process.env.SCOUT_WORKER_SECRET) };
+  return { agent, runs, snapshots, riskEvents, verdicts, complete, failed, approved, rejected, held, heartbeat, ticks, github, fallback, secondary,
     tokenCounts: tokens[0] ?? { observations: 0, analyzed: 0, discovered: 0 },
     limits: coinGeckoAppLimits(), endpoints: endpoints.map(row => ({ kind: row.key.slice(prefix.length), attempts: row.count })),
     dayCalls: daily?.count ?? 0, monthCalls: monthly?.count ?? 0,

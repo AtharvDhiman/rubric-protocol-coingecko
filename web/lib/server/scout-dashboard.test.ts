@@ -8,7 +8,7 @@ const db = vi.hoisted(() => ({
   marketSnapshot: { findMany: vi.fn(), count: vi.fn() },
   task: { findMany: vi.fn(), groupBy: vi.fn() },
   scoutHeartbeat: { findUnique: vi.fn() },
-  scoutTick: { findMany: vi.fn() },
+  scoutTick: { findMany: vi.fn(), findFirst: vi.fn() },
   coinGeckoUsage: { findUnique: vi.fn(), findMany: vi.fn() },
   $queryRaw: vi.fn(),
 }));

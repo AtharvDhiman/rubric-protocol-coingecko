@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma, type MarketAgent } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import type { ScoutTrigger } from "@/lib/scout-clock";
 import { WATCHLIST_LIMIT, defaultScoutSettings, matchesScout, rankPool, retryAt, riskAssessment, scoutSettingsSchema, type PoolObservation } from "@/lib/market-scout";
 import { acquireAutomationLease, releaseAutomationLease } from "./automation-lease";
 import { CoinGeckoError } from "./coingecko-client";
@@ -16,7 +17,6 @@ const STALE_RUN_MS = 6 * 60_000;
 const OWNERS_PER_TICK = 3;
 const FAST_OWNERS_PER_TICK = 6;
 const TICK_BUDGET_MS = 80_000;
-type ScheduledTrigger = { id: string; source: "github-schedule" | "github-rerun" | "vercel-fallback" };
 
 function tickLimit() {
   const limit = Number(process.env.SCOUT_MAX_AGENTS_PER_TICK);
@@ -131,7 +131,9 @@ export async function runMarketScout(agentId: string, manual = false) {
       where: { agentId_slot: { agentId, slot } }, update: {},
       create: { agentId, slot, status: "queued" },
     });
-    if (!unfinished && work.status !== "queued") return { status: work.status, id: work.id };
+    if (!unfinished && work.status !== "queued") {
+      return { status: manual ? work.status : "already_recorded", id: work.id };
+    }
     const cadence = (agent.intervalMinutes ?? agent.intervalDays * 1_440) * 60_000;
     const elapsed = Math.max(0, now.getTime() - agent.nextRunAt.getTime());
     const advance = new Date(Math.max(now.getTime(), agent.nextRunAt.getTime()) +
@@ -191,7 +193,7 @@ export async function runMarketScout(agentId: string, manual = false) {
   }
 }
 
-export async function runMarketSchedule(trigger?: ScheduledTrigger) {
+export async function runMarketSchedule(trigger?: ScoutTrigger) {
   const token = await acquireAutomationLease(SCOUT_LEASE);
   if (!token) return { status: "busy", runs: [] };
   let claimed = false;
@@ -199,7 +201,16 @@ export async function runMarketSchedule(trigger?: ScheduledTrigger) {
     const startedAt = new Date();
     if (trigger) {
       const inserted = await prisma.scoutTick.createMany({ data: { ...trigger, startedAt }, skipDuplicates: true });
-      if (inserted.count === 0) return { status: "duplicate", runs: [] };
+      if (inserted.count === 0) {
+        const recovered = await prisma.scoutTick.updateMany({
+          where: { id: trigger.id, source: trigger.source, OR: [
+            { outcome: "error" },
+            { outcome: "running", startedAt: { lte: new Date(startedAt.getTime() - STALE_RUN_MS) } },
+          ] },
+          data: { startedAt, finishedAt: null, outcome: "running", dispatchAttempts: { increment: 1 } },
+        });
+        if (!recovered.count) return { status: "duplicate", runs: [] };
+      }
       claimed = true;
     }
     await prisma.scoutHeartbeat.upsert({ where: { id: SCOUT_HEARTBEAT },
@@ -220,16 +231,20 @@ export async function runMarketSchedule(trigger?: ScheduledTrigger) {
       runs.push(...results.map(item => item.status === "fulfilled" ? item.value : { status: "error" as const }));
     }
     const finishedAt = new Date();
+    const processed = runs.filter(run => !["busy", "waiting", "paused", "already_recorded"].includes(run.status));
     if (trigger) {
       const publicRun = publicDue ? runs[0] : undefined;
       await prisma.scoutTick.update({ where: { id: trigger.id }, data: {
-        finishedAt, outcome: runs.length < due.length ? "time_budget" : "complete", due: count, processed: runs.length,
-        failed: runs.filter(run => ["error", "failed", "retry"].includes(run.status)).length,
+        finishedAt, outcome: runs.length < due.length ? "time_budget" : "complete", due: count,
+        processed: processed.length,
+        completed: processed.filter(run => run.status === "succeeded").length,
+        deferred: Math.max(0, count - processed.length),
+        failed: processed.filter(run => ["error", "failed", "retry"].includes(run.status)).length,
         publicRunId: publicRun && "id" in publicRun ? publicRun.id : null, publicOutcome: publicRun?.status,
       } });
     }
     await prisma.scoutHeartbeat.update({ where: { id: SCOUT_HEARTBEAT },
-      data: { completedAt: finishedAt, due: count, runs: runs.length } });
+      data: { completedAt: finishedAt, due: count, runs: processed.length } });
     await retainScoutHistory(startedAt, PUBLIC_SCOUT).catch(() => console.error("[market-scout] retention deferred"));
     return { status: "complete", runs };
   } catch (error) {
