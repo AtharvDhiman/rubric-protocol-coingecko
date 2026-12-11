@@ -158,7 +158,9 @@ infinite, and there is no alarm.
 
 Open the [guided demo](https://rubric-protocol-coingecko.vercel.app/demo), [Market Scout](https://rubric-protocol-coingecko.vercel.app/agents) or [historical policy replay](https://rubric-protocol-coingecko.vercel.app/replay). The scout discovers new and trending Solana pools, monitors signed watchlists and persists explainable risk observations. The escrow verifier checks market thresholds with exact decimal arithmetic before it can sign a settlement. See the [submission brief](docs/HACKATHON_SUBMISSION.md), [architecture](docs/ARCHITECTURE.md), [CoinGecko integration](docs/COINGECKO_INTEGRATION.md), [judge walkthrough](docs/JUDGE_WALKTHROUGH.md) and [verification report](docs/TEST_REPORT.md).
 
-This repository is the hackathon-specific extension of Rubric. The original Solana escrow and general-purpose judge remain intact; the distinct feature for the Long Tail AI Agents track is a market-data agent that supplies live CoinGecko evidence to tagged rubric clauses before the judge can settle.
+**Before the hackathon.** The October baseline already provided generic Devnet escrow, sealed rubrics, submissions and verifier-controlled payout or refund. [October baseline](https://github.com/AtharvDhiman/rubric-protocol-coingecko/tree/dbe6d188a6ff347551bbe4af91fac94401696069)
+
+**Built from 1 December for Long Tail.** The separate feature is the CoinGecko Market Scout and its integration with sealed market policies. It discovers pools, monitors watchlists on a schedule, archives attributable market snapshots and supplies evidence for exact threshold checks in Devnet rulings. The first implementation commit is dated 9 December 2026, 15:56 IST. [First market feature commit](https://github.com/AtharvDhiman/rubric-protocol-coingecko/commit/67094f460ee7efa16c8e92d3730ff3fdd08fd598) · [Changes since the October baseline](https://github.com/AtharvDhiman/rubric-protocol-coingecko/compare/dbe6d188a6ff347551bbe4af91fac94401696069...main)
 
 ### How to request a market-backed ruling
 
