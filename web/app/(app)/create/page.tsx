@@ -29,6 +29,7 @@ import { WalletPreflight } from "@/components/WalletPreflight";
 import { SigningNotice } from "@/components/SigningNotice";
 import { useRubricProgram } from "@/lib/useRubricProgram";
 import { methodsOf } from "@/lib/anchor-methods";
+import { exactMarketDecimal } from "@/lib/market-policy";
 import {
   canonicalizeRubric,
   fromHex,
@@ -70,8 +71,7 @@ export default function CreatePage() {
 function CreateDraft() {
   const search = useSearchParams();
   const requestedMint = search.get("marketMint");
-  const requestedVolume = search.get("minVolume") ?? "";
-  const minimumVolume = /^(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,8})?$/.test(requestedVolume) ? requestedVolume : "10000";
+  const minimumVolume = exactMarketDecimal(search.get("minVolume") ?? "10000");
   let mint = "";
   if (requestedMint && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(requestedMint)) {
     try { mint = new PublicKey(requestedMint).toBase58(); }
@@ -80,7 +80,7 @@ function CreateDraft() {
   return <CreateForm key={`${mint}:${minimumVolume}`} marketMint={mint} minimumVolume={minimumVolume} />;
 }
 
-function CreateForm({ marketMint, minimumVolume }: { marketMint: string; minimumVolume: string }) {
+function CreateForm({ marketMint, minimumVolume }: { marketMint: string; minimumVolume: string | null }) {
   const router = useRouter();
   const { publicKey, connected } = useWallet();
   const { program, usdcMint, error: idlError } = useRubricProgram();
@@ -88,7 +88,7 @@ function CreateForm({ marketMint, minimumVolume }: { marketMint: string; minimum
 
   const [title, setTitle] = useState(marketMint ? "Research a Solana token" : "");
   const [clauses, setClauses] = useState<string[]>([
-    marketMint ? `COINGECKO_TOKEN:${marketMint} POLICY_V1 volume24hUsd >= ${minimumVolume} USD` : "",
+    marketMint && minimumVolume !== null ? `COINGECKO_TOKEN:${marketMint} POLICY_V1 volume24hUsd >= ${minimumVolume} USD` : "",
   ]);
   const [windowSeconds, setWindowSeconds] = useState<number>(
     WORK_WINDOWS[1].seconds
@@ -312,6 +312,7 @@ function CreateForm({ marketMint, minimumVolume }: { marketMint: string; minimum
             <p style={{ fontSize: 13, color: "var(--text-muted)", margin: "0 0 16px" }}>
               Optional CoinGecko market policy. Use <code>COINGECKO_TOKEN:&lt;mint&gt; POLICY_V1 volume24hUsd &gt;= 10000 USD</code> and edit the threshold before sealing. An exact numeric comparison controls the market condition.
             </p>
+            {marketMint && minimumVolume === null && <p role="alert">The linked draft has an invalid threshold. Enter the intended policy before sealing.</p>}
 
             {clauses.map((clause, i) => (
               <ClauseRow

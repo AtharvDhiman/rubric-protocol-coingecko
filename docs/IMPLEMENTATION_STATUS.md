@@ -14,7 +14,7 @@
 | API budget management | Tested | `coingecko-client.ts` centralizes request budgets, meter, cache, single-flight reads, timeout and provider backoff. The project key returned 500 requests per minute and 500,000 monthly credits. | Cache scope is a warm invocation instance. The account endpoint omitted a key expiration date. |
 | Streaming market events | Blocked | Scheduled REST polling and on-demand research operate on the current hosting plan. | A persistent WebSocket worker is required. |
 | UI and performance | Partially Implemented | Existing theme carried through the new pages. Chrome measured both desktop and mobile. | A separate dark theme and sustained-load performance profiling remain pending. |
-| CI and dependency hardening | Tested | GitHub Actions and Vercel Production passed. The release audit has zero critical findings. | 15 high and 17 moderate findings remain in the production dependency audit. |
+| CI and dependency hardening | Tested | GitHub Actions and Vercel Production passed. The 11 December audit patched compatible dependencies. | 6 high and 17 moderate findings remain in the production dependency audit. [Readiness audit](SUBMISSION_READINESS_AUDIT.md) |
 | Submission package and video | Partially Implemented | README, evidence, screenshots, deployment notes, judge walkthrough and three-minute script are in the repository. | Record and publish the video, then submit through Superteam. |
 
 ## Continuation from `c749120`
@@ -32,7 +32,7 @@ Matching finality, wallet and source evidence were checked using the existing te
 | P1 credits and reliability | Tested | `coingecko-client.ts` shares provider cooldown across instances and reports UTC-day endpoint attempts and internal application budgets. The authenticated key endpoint confirmed 500 RPM and 500,000 monthly credits. Key-specific expiry and socket authentication remain unverified. |
 | P1 WebSocket deployment | Blocked | The sponsor advertises WebSocket access for complimentary Analyst keys. A long-lived worker is required. The existing deployment uses rate-limited REST polling. |
 | P2 visual and performance work | Partially Implemented | The existing theme and wallet-free demo were exercised at desktop and mobile sizes. Short production HTTP samples are in the test report. A separate dark theme, continuous uptime tracking, sustained-load and component-level profiling remain open. |
-| Dependency findings | Partially Implemented | The audit has no critical findings. Compatible remediation for residual upstream advisories remains open. |
+| Dependency findings | Partially Implemented | The independent follow-up reduced high findings from 15 to 6. Residual findings implicate the Anchor/TOML and SPL/bigint dependency chains and a decoder used by Metro. |
 | Submission and video publication | Partially Implemented | Guided demo, live receipts, submission material and the three-minute script are ready. The rules require a publicly viewable video. Production video publication and Superteam submission require owner authorization. |
 
 The 952-test baseline was green. The seven existing optional live-judge tests require provider credentials in the test runner. A production Devnet verdict exercised the deployed judge and verifier through their normal application path.

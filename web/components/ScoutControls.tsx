@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import bs58 from "bs58";
-import { defaultScoutSettings, scoutConfigSchema, type ScoutSettings } from "@/lib/market-scout";
+import { defaultScoutSettings, scoutConfigSchema, scoutSourceFailures, type ScoutSettings } from "@/lib/market-scout";
 import { scoutCommandMessage, type ScoutCommand } from "@/lib/scout-command";
 
 type Agent = { paused: boolean; watchlist: string[]; intervalDays: number; notificationsEnabled?: boolean; settings: ScoutSettings; lastRunAt?: string; nextRunAt?: string;
-  runs?: { id: string; status: string; startedAt: string; errorCode: string | null; snapshots: { mint: string; alerts: string[] }[] }[] };
+  runs?: { id: string; status: string; startedAt: string; errorCode: string | null; report?: unknown; snapshots: { mint: string; alerts: string[] }[] }[] };
 
 export function ScoutControls() {
   const { publicKey } = useWallet();
@@ -49,7 +49,7 @@ function ScoutControlForm() {
       }
       if (command.action === "read") setNotifications(result.notifications ?? []);
       if (command.action === "run") {
-        setInfo(`Run status: ${result.status}. Load settings and history to see the evidence and alerts.`);
+        setInfo(`Run status: ${result.status}.${result.sourceFailures ? ` ${result.sourceFailures} market sources unavailable.` : ""} Load settings and history to see the evidence and alerts.`);
         return;
       }
       if (!result.agent) {
@@ -120,6 +120,7 @@ function ScoutControlForm() {
       {agent.runs?.map(run => <details key={run.id}>
         <summary>{run.startedAt} · {run.status}</summary>
         {run.errorCode && <p>{run.errorCode}</p>}
+          {scoutSourceFailures(run.report) > 0 && <p>{scoutSourceFailures(run.report)} market sources unavailable</p>}
         {run.snapshots.map(row => <p key={row.mint}>{row.mint}{row.alerts.length > 0 ? ` · ${row.alerts.join(", ")}` : ""}</p>)}
       </details>)}
     </>}

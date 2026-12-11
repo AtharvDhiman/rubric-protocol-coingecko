@@ -122,12 +122,17 @@ export async function prepareRuling(
 
   // --- Idempotency -----------------------------------------------------------------
   if (onChain.state === "settled" || onChain.state === "refunded") {
-    // The chain already decided. Reconcile our row to match and stop.
+    // A confirmed terminal observation may disappear before finality. Keep the
+    // row eligible for reconciliation until the finalized account is terminal.
+    const finalized = await fetchTask(creator, task.onchainTaskId, "finalized").catch(() => null);
+    if (finalized?.state !== "settled" && finalized?.state !== "refunded") {
+      return fail(409, { error: "A terminal chain state is awaiting finality.", code: "SETTLEMENT_PENDING" });
+    }
     await prisma.task.update({
       where: { id },
-      data: { state: onChain.state === "settled" ? "SETTLED" : "REFUNDED" },
+      data: { state: finalized.state === "settled" ? "SETTLED" : "REFUNDED" },
     });
-    return fail(409, { error: "This task is already terminal on-chain.", state: onChain.state });
+    return fail(409, { error: "This task is already terminal on-chain.", state: finalized.state });
   }
   if (onChain.state !== "submitted") {
     return fail(409, {
@@ -163,24 +168,20 @@ export async function prepareRuling(
   // committed to. Ruling on it would settle real money against content the worker never
   // signed for. Whether that came from tampering or a bug does not matter: it is not
   // rulable.
-  if (onChain.submissionHashHex) {
-    const digest = hashSubmissionHex(task.submissionContent);
-    if (digest !== onChain.submissionHashHex) {
-      console.error(
-        `[${label}] REFUSING TO RULE on task ${task.id}: stored submission hashes ` +
-          `to ${digest} but the chain sealed ${onChain.submissionHashHex}.`
-      );
-      await prisma.task.update({
-        where: { id },
-        data: {
-          state: "HELD",
-          heldReason:
-            "The submission on record does not match the one sealed on-chain, " +
-            "so this task cannot be ruled on until a person has looked at it.",
-        },
-      });
-      return fail(409, { error: "Submission mismatch. The task has been held." });
-    }
+  const digest = hashSubmissionHex(task.submissionContent);
+  if (digest !== onChain.submissionHashHex || onChain.worker?.toBase58() !== task.workerAddress ||
+      onChain.mint.toBase58() !== task.mint) {
+    console.error(
+      `[${label}] REFUSING TO RULE on task ${task.id}: stored commitment, worker or mint differs from the on-chain task.`
+    );
+    await prisma.task.update({
+      where: { id },
+      data: {
+        state: "HELD",
+        heldReason: "The submission, worker or bounty mint does not match the on-chain task. Review the task before retrying.",
+      },
+    });
+    return fail(409, { error: "Submission mismatch. The task has been held." });
   }
 
   return { ok: true, ready: { task, creator, onChain } };

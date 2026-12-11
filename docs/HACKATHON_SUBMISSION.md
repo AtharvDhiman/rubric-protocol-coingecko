@@ -27,4 +27,4 @@ The listing deadline is 15 December 2026 at 23:59:59 UTC, which is 16 December a
 | Execution and security | Positive, negative and missing-data cases were observed. Residual upstream advisories and a trusted verifier constrain the production security claim. |
 | UI, demo and documentation | A wallet-free user journey and proof links work on desktop and mobile. The submission video still needs recording and publication. |
 
-Overall engineering and demo readiness is approximately **8.4/10** as an internal assessment. Faster verified monitoring, external alert delivery, production reviewer setup and sustained performance profiling are material gaps.
+The 11 December [submission-readiness audit](SUBMISSION_READINESS_AUDIT.md) scored the entry **7.3/10**. It records the supporting evidence, verified fixes and the remaining public-video requirement.

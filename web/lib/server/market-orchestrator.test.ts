@@ -4,15 +4,18 @@ import { defaultScoutSettings } from "@/lib/market-scout";
 const mocks = vi.hoisted(() => ({
   acquire: vi.fn(), release: vi.fn(), agent: vi.fn(), unfinished: vi.fn(), upsert: vi.fn(),
   runUpdate: vi.fn(), agentUpdate: vi.fn(), snapshots: vi.fn(), transaction: vi.fn(), discover: vi.fn(),
+  watch: vi.fn(), publicUpsert: vi.fn(), due: vi.fn(), count: vi.fn(), heartbeat: vi.fn(), cleanup: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({ prisma: {
-  marketAgent: { findUnique: mocks.agent, update: mocks.agentUpdate },
+  marketAgent: { findUnique: mocks.agent, update: mocks.agentUpdate, upsert: mocks.publicUpsert, findMany: mocks.due, count: mocks.count },
   marketRun: { findFirst: mocks.unfinished, upsert: mocks.upsert, update: mocks.runUpdate },
   marketSnapshot: { createMany: mocks.snapshots }, $transaction: mocks.transaction,
+  scoutHeartbeat: { upsert: mocks.heartbeat, update: mocks.heartbeat },
+  marketCommand: { deleteMany: mocks.cleanup }, $executeRaw: mocks.cleanup,
 } }));
 vi.mock("./automation-lease", () => ({ acquireAutomationLease: mocks.acquire, releaseAutomationLease: mocks.release }));
-vi.mock("./market-pools", () => ({ discoverMarketPools: mocks.discover, enrichPool: vi.fn(), observeWatchedMint: vi.fn() }));
-import { runMarketScout } from "./market-orchestrator";
+vi.mock("./market-pools", () => ({ discoverMarketPools: mocks.discover, enrichPool: vi.fn(), observeWatchedMint: mocks.watch }));
+import { PUBLIC_SCOUT, runMarketSchedule, runMarketScout } from "./market-orchestrator";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -46,4 +49,34 @@ it("stores retry state when both market data sources fail", async () => {
     status: "retry", retryAt: expect.any(Date), errorCode: "MARKET_DATA_UNAVAILABLE",
   }) }));
   expect(mocks.snapshots).not.toHaveBeenCalled();
+});
+
+it("retries when discovery replies but every configured watched mint failed", async () => {
+  mocks.agent.mockResolvedValueOnce({ id: "scout", watchlist: ["watched"], settings: defaultScoutSettings,
+    paused: false, nextRunAt: new Date(0), intervalDays: 1 });
+  mocks.watch.mockRejectedValueOnce(new Error("Watched market unavailable"));
+  expect(await runMarketScout("scout")).toEqual({ status: "retry", id: "run1" });
+  expect(mocks.snapshots).not.toHaveBeenCalled();
+});
+
+it("reports incomplete discovery when one feed is unavailable", async () => {
+  mocks.discover.mockRejectedValueOnce(new Error("New pools unavailable"));
+  expect(await runMarketScout("scout")).toMatchObject({ status: "succeeded", sourceFailures: 1 });
+  expect(mocks.runUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
+    data: expect.objectContaining({ report: expect.objectContaining({ sourceFailures: 1 }) }),
+  }));
+});
+
+it("reserves a bounded slot for due public discovery even with a private backlog", async () => {
+  mocks.publicUpsert.mockResolvedValue({ paused: false, nextRunAt: new Date(0) });
+  mocks.due.mockResolvedValue([{ id: "first" }, { id: "second" }]);
+  mocks.count.mockResolvedValue(8);
+  await runMarketSchedule();
+  expect(mocks.due).toHaveBeenCalledWith(expect.objectContaining({ take: 2, where: expect.objectContaining({
+    id: { not: PUBLIC_SCOUT },
+  }) }));
+  expect(mocks.agent.mock.calls.map(([query]) => query.where.id)).toEqual([PUBLIC_SCOUT, "first", "second"]);
+  expect(mocks.heartbeat).toHaveBeenLastCalledWith(expect.objectContaining({
+    data: expect.objectContaining({ due: 8, runs: 3 }),
+  }));
 });

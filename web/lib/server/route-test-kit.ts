@@ -6,7 +6,7 @@
  * on-chain state, and a genuinely signed reviewer request.
  */
 
-import { Keypair } from "@solana/web3.js";
+import { Keypair, PublicKey } from "@solana/web3.js";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import bs58 from "bs58";
 import { hashRubricHex, hashSubmissionHex } from "../hash";
@@ -57,6 +57,8 @@ export function makeTask(over: Record<string, unknown> = {}) {
 /** What the chain says about the same task. */
 export function makeOnChain(over: Record<string, unknown> = {}) {
   return {
+    worker: new PublicKey(keys.worker),
+    mint: new PublicKey(keys.mint),
     rubricHashHex: hashRubricHex({ title: TITLE, clauses: CLAUSES }),
     submissionHashHex: hashSubmissionHex(CONTENT),
     state: "submitted",

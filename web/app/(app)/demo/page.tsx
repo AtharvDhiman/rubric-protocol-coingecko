@@ -36,15 +36,15 @@ export default function JudgeDemo() {
         <li><Link href={proofs.refund}>Rejected · 1.00 test USDC returned to the poster</Link></li></ul>
     </section>
     <section className="app-card">
-      <h2>Try insufficient evidence</h2>
+      <h2>Missing-evidence replay</h2>
       <p>Controlled replay with a missing market observation. No escrow is created in this scenario.</p>
       <p><strong>{checks[0].result}</strong> · {checks[0].reason}</p>
     </section>
     <section className="app-card">
       <h2>Follow autonomous execution</h2>
-      <p>Follow the current scout runs or open the previous background settlement with both independent agent reviews.</p>
+      <p>Follow recorded Scout runs or inspect a finalized settlement with two agent reviews.</p>
       <Link href="/agents#execution-history">Public run history</Link>{" · "}
-      <Link href={proofs.agent}>Background Devnet settlement</Link>
+      <Link href={proofs.agent}>Two-review Devnet settlement</Link>
     </section>
   </article>;
 }

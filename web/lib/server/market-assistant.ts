@@ -3,11 +3,17 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod/v4";
 import { prisma } from "@/lib/db";
 import { defaultScoutSettings, rankPool, riskAssessment } from "@/lib/market-scout";
+import { exactMarketDecimal } from "@/lib/market-policy";
 import { PUBLIC_SCOUT } from "./market-orchestrator";
 import { discoverMarketPools, isSolanaAddress, observeWatchedMint } from "./market-pools";
 
 const WOJAK = "8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump";
 const SOL = "So11111111111111111111111111111111111111112";
+const draftIntent = /\bdraft\b|\bprepare\b.*\bescrow\b/i;
+const tradingVolume = String.raw`(?:24[- ]?(?:hours?|h)\s+)?(?:(?:trading|trade)\s+)?volume`;
+const money = String.raw`\$?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?![\d.,]|\s*(?:[kKmM]\b|%))`;
+const volumeFloor = new RegExp(String.raw`\b(?:${tradingVolume}\s+(?:(?:is|of)\s+)?at least|minimum\s+${tradingVolume}(?:\s+of)?)\s+${money}(?:\s+USD)?\b`, "i");
+const conflictingTerms = /\b(?:liquidity|reserve|price|market cap|fdv|at most|less than|below|exactly|or)\b|[<>=%]/i;
 const plans = z.object({
   tool: z.enum(["discover", "research", "compare", "draft", "verdict", "history", "monitor", "none"]),
   addresses: z.array(z.string().max(44)).max(2),
@@ -27,7 +33,7 @@ function canonicalPlan(question: string): Plan {
   const taskId = /\bcm[a-z0-9]{15,30}\b/.exec(question)?.[0] ?? null;
   let tool: Plan["tool"] = "none";
   if (/\b(?:send|transfer|execute|approve|settle)\s+(?:now|the|an?|-?\d)/i.test(question)) tool = "none";
-  else if (/\b(draft|prepare)\b/i.test(question) && addresses.length && value !== null) tool = "draft";
+  else if (draftIntent.test(question)) tool = "draft";
   else if (/\b(monitor|watch|notify|alert)\b/i.test(question)) tool = "monitor";
   else if (/\b(verdict|rejected|receipt)\b/i.test(question) && taskId) tool = "verdict";
   else if (/\b(history|agent actions|executions)\b/i.test(question)) tool = "history";
@@ -76,8 +82,14 @@ export async function answerMarketQuestion(question: string, allowModel: boolean
     return { ...base, text: "CoinGecko pool observations and independently read Solana mint authorities.",
       rows: pools.map(pool => ({ pool, risk: riskAssessment(pool, defaultScoutSettings), alerts: [], ranking: rankPool(pool), match: true })) };
   }
-  if (tool === "draft" && plan.addresses[0] && plan.minimumUsd !== null && plan.minimumUsd > 0) {
-    const params = new URLSearchParams({ marketMint: plan.addresses[0], minVolume: String(plan.minimumUsd) });
+  if (tool === "draft") {
+    const floor = volumeFloor.exec(question);
+    const threshold = exactMarketDecimal(floor?.[1]?.replaceAll(",", ""));
+    if (!draftIntent.test(question) || plan.addresses.length !== 1 || !floor || !/\$|\bUSD\b/i.test(floor[0]) ||
+        !threshold || !/[1-9]/.test(threshold) || conflictingTerms.test(question)) {
+      return { ...base, text: "The draft tool supports one token and one minimum USD trading-volume condition. For example, ask for a WOJAK draft with 24-hour volume at least $10,000. Enter other conditions in Create." };
+    }
+    const params = new URLSearchParams({ marketMint: plan.addresses[0], minVolume: threshold });
     return { ...base, text: "Review the exact 24-hour volume threshold in an unsigned escrow draft.", href: `/create?${params}` };
   }
   if (tool === "monitor") return { ...base, text: "Save a wallet-signed watchlist on the Market Scout page to enable scheduled observations and in-app alerts.", href: "/agents#monitoring-controls" };

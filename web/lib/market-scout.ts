@@ -119,3 +119,8 @@ export function rankPool(pool: PoolObservation) {
 export function retryAt(attempt: number, now: number, random: number, minimumDelay = 0) {
   return new Date(now + Math.max(minimumDelay, Math.min(21_600_000, 120_000 * 2 ** Math.min(attempt, 10)) * (1 + random * 0.25)));
 }
+
+export function scoutSourceFailures(report: unknown) {
+  if (!report || typeof report !== "object" || !("sourceFailures" in report)) return 0;
+  return typeof report.sourceFailures === "number" ? report.sourceFailures : 0;
+}

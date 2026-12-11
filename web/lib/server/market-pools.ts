@@ -88,8 +88,11 @@ export async function observeWatchedMint(mint: string): Promise<PoolObservation>
   const data = mapping(payload?.data);
   const fields = mapping(data?.attributes);
   if (data?.id !== `solana_${mint}` || fields?.address !== mint) throw new Error("Token identity mismatch.");
-  const list = z.array(z.object({ id: z.string(), type: z.literal("pool"), attributes })).safeParse(payload?.included);
-  const primary = list.data?.find(item => isSolanaAddress(item.attributes.address))?.attributes;
+  const topPools = mapping(mapping(data?.relationships)?.top_pools)?.data;
+  const related = z.array(z.object({ id: z.string() })).safeParse(topPools).data ?? [];
+  const includes = z.array(z.object({ id: z.string(), type: z.string(), attributes })).safeParse(payload?.included).data ?? [];
+  const primary = related.map(({ id }) => includes.find(item => item.id === id && item.type === "pool" &&
+    isSolanaAddress(item.attributes.address) && id === `solana_${item.attributes.address}`)).find(Boolean)?.attributes;
   if (!isSolanaAddress(primary?.address)) throw new Error("No verified pool for this token.");
   const counts = mapping(mapping(primary.transactions)?.h24);
   const buys = amount(counts?.buys);

@@ -49,13 +49,15 @@ export async function GET(request: Request) {
     const observation = await coinGeckoRequest(`/onchain/networks/solana/tokens/${mint}?include=top_pools`, "token", 60_000);
     const payload = observation.data as CoinGeckoResponse;
 
-    const attributes = payload.data?.attributes;
-    if (!attributes) return NextResponse.json({ error: "Coingecko returned no token attributes." }, { status: 502 });
+    const attributes = payload?.data?.attributes;
+    if (payload?.data?.id !== `solana_${mint}` || attributes?.address !== mint) {
+      return NextResponse.json({ error: "CoinGecko could not confirm the requested Solana token." }, { status: 502 });
+    }
 
     const poolIds = payload.data?.relationships?.top_pools?.data ?? [];
     const pools = poolIds.slice(0, 5).flatMap(({ id }) => {
       const fields = payload.included?.find(item => item.id === id && item.type === "pool")?.attributes;
-      if (!fields || typeof fields.address !== "string" || !validMint(fields.address)) return [];
+      if (!fields || typeof fields.address !== "string" || !validMint(fields.address) || id !== `solana_${fields.address}`) return [];
       return [{
         address: fields.address,
         name: typeof fields.name === "string" ? fields.name : fields.address,

@@ -130,6 +130,27 @@ describe("before any judging", () => {
     expect(mocks.runVerdict).not.toHaveBeenCalled();
   });
 
+  it("keeps the database eligible until a confirmed terminal observation finalizes", async () => {
+    mocks.fetchTask.mockResolvedValueOnce(makeOnChain({ state: "refunded" }))
+      .mockResolvedValueOnce(makeOnChain());
+    const result = await call();
+    expect(result.status).toBe(409);
+    expect(await result.json()).toMatchObject({ code: "SETTLEMENT_PENDING" });
+    expect(mocks.fetchTask).toHaveBeenLastCalledWith(expect.anything(), task.onchainTaskId, "finalized");
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.sendVerdict).not.toHaveBeenCalled();
+  });
+
+  it.each([{ submissionHashHex: null }, { worker: null }])(
+    "holds when a submitted account lacks required commitment or worker data (%j)",
+    async patch => {
+      mocks.fetchTask.mockResolvedValue(makeOnChain(patch));
+      expect((await call()).status).toBe(409);
+      expect(mocks.runVerdict).not.toHaveBeenCalled();
+      expect(mocks.sendVerdict).not.toHaveBeenCalled();
+    },
+  );
+
   it("refuses to judge clauses that are not the sealed ones, and holds the task", async () => {
     task = makeTask({ state: "SUBMITTED", clauses: [...CLAUSES.slice(0, 1), "rewritten"] });
     expect((await call()).status).toBe(409);

@@ -4,8 +4,9 @@
 
 **Pay on proof, not on trust.**
 
-Rubric is an escrow protocol on Solana for work that is too subjective for a
-deterministic check but still needs trustless payment.
+Rubric is an escrow protocol on Solana with sealed acceptance criteria and
+public verdict evidence. An authorized verifier signs rulings. CoinGecko market
+clauses also require a deterministic comparison against fresh source data.
 
 A poster writes the acceptance criteria as numbered clauses, funds a USDC bounty,
 and seals it. The clause hash and the money lock into a program-derived address in
@@ -13,8 +14,8 @@ the same transaction. From that moment the criteria are fixed — a PDA has no
 private key, so nobody can rewrite them afterwards. Not the poster, not the worker,
 not us.
 
-A worker submits. An AI judge reads only the sealed clauses and the submission and
-rules on each clause in the open. On approval the program releases the escrow to
+A worker submits. The judge evaluates the sealed clauses and submission, with
+source evidence for market policies. On approval the program releases the escrow to
 the worker minus a 2% fee. On rejection it refunds the poster in full. Either way
 the reasoning is public and its hash is on-chain.
 
@@ -26,10 +27,10 @@ the reasoning is public and its hash is on-chain.
 | --- | --- |
 | Anchor program (5 core instructions + admin controls: verifier rotation, fee destination, bounty cap, pause) | **Compiles clean** on Anchor 1.1.2 — no warnings |
 | 51 integration tests (every guard mutation-checked) | **49 pass** on a default build and 2 more need the `short-grace` test build (`npm run test:grace`) — see [docs/security-review.md](docs/security-review.md) |
-| Judge (`web/lib/verifier.ts`) | Working, in production. **19/19 pass**, and it has ruled on a real devnet task and released escrow |
+| Judge (`web/lib/verifier.ts`) | Live Devnet payouts and refunds are independently verifiable. The standard web suite skips seven credential-dependent judge cases. |
 | Canonical hashing | Working. 25 tests pass, including a pinned golden digest |
 | API routes + Prisma schema | Written; compile and typecheck clean |
-| Frontend (4 screens) | Built. `next build` passes |
+| Frontend | Guided demo, token research, Market Scout, policy replay and escrow workflows. |
 | Devnet deploy | **Live** at `F2Uo5JUfGQtho8s9ZbwcpWBd8iJ4XvBqamUaqdjcrRxz`, config initialized |
 | Verifier operations | The daily background monitor checks verifier health and retries eligible submissions. [Stats](https://rubric-protocol-coingecko.vercel.app/stats) shows the latest run. See the [verifier runbook](docs/verifier-runbook.md) for manual recovery and key rotation. |
 | Judge resilience (backoff, opt-in fallback model, outages recorded as "not a ruling") and human review of held tasks | Built and tested; review is **off unless `REVIEWER_ADDRESSES` is set**. See [docs/dispute-design.md](docs/dispute-design.md). The review panel has not been exercised with a real wallet |
@@ -42,8 +43,7 @@ the reasoning is public and its hash is on-chain.
   `solana-test-validator`; the 2 pending run under `npm run test:grace`, which builds
   the test-only `short-grace` feature. Plain `anchor test` does not work on
   anchor-cli 1.x: it defaults to surfpool, which is not installed.
-- `next build`, `tsc --noEmit` and `eslint` all clean; 870 web tests pass (7 more
-  call the live judge API and run only when opted in)
+- The [test report](docs/TEST_REPORT.md) records the dated web checks, live evidence and skipped judge cases. The [submission-readiness audit](docs/SUBMISSION_READINESS_AUDIT.md) records an independent audit pass.
 - `.next/static` contains no reference to `VERIFIER_SECRET_KEY` or `ANTHROPIC_API_KEY`
 
 All four screens render against a real Postgres, and the Task PDA shown on
@@ -716,11 +716,9 @@ deliberately, after an audit, and after testing on devnet with a $1 bounty.
    2% fee.
 5. Create a third with a short window, let it expire, and reclaim it.
 
-### The 90-second demo
+### Guided demo
 
-Open a sealed task → submit deliberately non-compliant work → watch it get
-REJECTED on-chain with the cited clause → submit compliant work → watch payment
-land in under a second.
+Open the public walkthrough to compare markets, verify a Devnet payout and refund, and inspect a controlled missing-evidence result. [Guided demo](https://rubric-protocol-coingecko.vercel.app/demo)
 
 ---
 

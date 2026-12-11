@@ -3,6 +3,7 @@ import { ScoutControls } from "@/components/ScoutControls";
 import { ScoutRefresh } from "@/components/ScoutRefresh";
 import { ScoutEvidence, type ScoutEvidenceRow } from "@/components/ScoutEvidence";
 import { explorerTxUrl } from "@/lib/env";
+import { scoutSourceFailures } from "@/lib/market-scout";
 import { readScoutDashboard } from "@/lib/server/scout-dashboard";
 
 export const dynamic = "force-dynamic";
@@ -97,6 +98,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
     <section className="app-card" aria-labelledby="execution-history"><h2 id="execution-history">Execution history</h2>
       {data?.runs.length ? <ul>{data.runs.map(run => <li key={run.id}><time>{run.startedAt.toISOString()}</time> · {run.slot.startsWith("manual:") ? "Manual research" : "Cron handler"} · {run.status} · attempt {run.attempts}
         {run.finishedAt ? ` · ${((run.finishedAt.getTime() - run.startedAt.getTime()) / 1000).toFixed(1)}s` : ""}
+        {scoutSourceFailures(run.report) > 0 && ` · ${scoutSourceFailures(run.report)} market sources unavailable`}
         {run.errorCode ? ` · ${run.errorCode}` : ""}{run.retryAt ? ` · eligible again ${run.retryAt.toISOString()}` : ""}</li>)}</ul> : <p>No matching runs.</p>}
     </section>
     <section className="app-card" id="verdicts"><h2>Public verdict log</h2>
