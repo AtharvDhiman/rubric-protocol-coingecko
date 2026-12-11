@@ -6,6 +6,7 @@ import { CoinGeckoError, coinGeckoRequest } from "@/lib/server/coingecko-client"
 import { summarizePoolReserves } from "@/lib/pool-coverage";
 import { marketRiskIndicators } from "@/lib/market-risk";
 import { claimResearchRead } from "@/lib/server/research-budget";
+import { repeatedTradeIndicator } from "@/lib/market-trade-risk";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -98,8 +99,14 @@ export async function GET(request: Request) {
     }
 
     const fetchedAt = observation.retrievedAt;
-    const [authorities, evidence] = await Promise.all([mintAccount,
-      readTokenEvidence(mint, pool?.tokenSide ? { address: pool.address, side: pool.tokenSide } : undefined)]);
+    const tradesPath = pool && "/onchain/networks/solana/pools/" + pool.address + "/trades";
+    const [authorities, evidence, trades] = await Promise.all([mintAccount,
+      readTokenEvidence(mint, pool?.tokenSide ? { address: pool.address, side: pool.tokenSide } : undefined),
+      tradesPath ? coinGeckoRequest(tradesPath, "research_trades", 180_000).catch(() => null) : null,
+    ]);
+    const repeatedTrades = repeatedTradeIndicator({ mint, data: trades?.data, observedAt: trades?.retrievedAt ?? fetchedAt,
+      source: trades?.endpoint ?? (tradesPath ? new URL("/api/v3" + tradesPath, observation.endpoint).href : observation.endpoint),
+    });
     return NextResponse.json({
       authorities,
       evidence,
@@ -121,13 +128,13 @@ export async function GET(request: Request) {
       pools,
       poolCoverage,
       riskFlags,
-      indicators: marketRiskIndicators({ source: observation.endpoint, observedAt: fetchedAt,
+      indicators: [...marketRiskIndicators({ source: observation.endpoint, observedAt: fetchedAt,
           historySource: observation.endpoint.split("/solana/")[0] + "/solana/" +
           (evidence?.history?.poolAddress ? "pools/" + evidence.history.poolAddress : "tokens/" + mint) + "/ohlcv/day",
         liquidity, volume, prices: pools.map(entry => entry.tokenPriceUsd), leadingShare: poolCoverage.leadingSharePct,
         measuredPools: poolCoverage.counted, listedPools: new Set(poolIds.slice(0, 5).map(entry => entry.id)).size,
         days: evidence?.history?.days ?? [],
-      }),
+      }), repeatedTrades],
       sources: [
         { label: "CoinGecko Onchain Token Info", url: `https://www.geckoterminal.com/solana/tokens/${encodeURIComponent(mint)}` },
         ...(pool ? [{ label: "Top pool", url: pool.sourceUrl }] : []),

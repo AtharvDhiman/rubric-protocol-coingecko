@@ -1,16 +1,17 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 
-type Kind = "token" | "settlement_token" | "settlement_trades" | "new_pools" | "trending_pools" | "holders" | "ohlcv" | "pool_ohlcv" | "entitlement";
+type Kind = "token" | "settlement_token" | "settlement_trades" | "research_trades" | "new_pools" | "trending_pools" | "holders" | "ohlcv" | "pool_ohlcv" | "entitlement";
 const origins = { pro: "https://pro-api.coingecko.com", demo: "https://api.coingecko.com" } as const;
 type Provider = keyof typeof origins;
-const demoKinds = new Set<Kind>(["token", "new_pools", "trending_pools", "pool_ohlcv"]);
+const demoKinds = new Set<Kind>(["token", "new_pools", "trending_pools", "pool_ohlcv", "research_trades"]);
 const premiumKinds = new Set<Kind>(["holders", "ohlcv"]);
 const COOLDOWN_KEY = "provider:cooldown";
 const paths: Record<Kind, RegExp> = {
   token: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}(?:\?include=top_pools)?$/,
   settlement_token: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}$/,
   settlement_trades: /^\/onchain\/networks\/solana\/pools\/[1-9A-HJ-NP-Za-km-z]{32,44}\/trades$/,
+  research_trades: /^\/onchain\/networks\/solana\/pools\/[1-9A-HJ-NP-Za-km-z]{32,44}\/trades$/,
   new_pools: /^\/onchain\/networks\/solana\/new_pools$/,
   trending_pools: /^\/onchain\/networks\/solana\/trending_pools$/,
   holders: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}\/top_holders\?holders=10$/,
@@ -143,7 +144,7 @@ export async function coinGeckoRequest(path: string, kind: Kind, ttlMs = 0) {
   if (!paths[kind].test(path)) throw new Error("CoinGecko endpoint is outside the allowlist.");
   // Settlement and account checks bypass cache and in-flight research requests.
   if (ttlMs === 0) return requestWithCapability(path, kind);
-  const cacheKey = (coinGeckoServiceProfile().demo ? "demo:" : "pro:") + path;
+  const cacheKey = (coinGeckoServiceProfile().demo ? "demo:" : "pro:") + kind + ":" + path;
   const cached = cache.get(cacheKey);
   if (cached && cached.expires > Date.now()) return { ...cached.value, delivery: "cached-rest" } as const;
   const active = inFlight.get(cacheKey);

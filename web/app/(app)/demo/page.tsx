@@ -42,7 +42,7 @@ async function scoutEvidence() {
   const [run, ticks] = await Promise.all([
     prisma.marketRun.findFirst({ where: { agentId: PUBLIC_SCOUT, status: "succeeded" }, orderBy: { startedAt: "desc" },
       select: { finishedAt: true, snapshots: { take: 24, select: { evidence: true } } } }),
-    prisma.scoutTick.findMany({ where: { source: { in: ["github-schedule", "vercel-fallback"] }, finishedAt: { not: null } },
+    prisma.scoutTick.findMany({ where: { source: { in: ["github-schedule", "vercel-fallback", "secondary-clock"] }, finishedAt: { not: null } },
       orderBy: { startedAt: "desc" }, take: 4 }),
   ]);
   return { run, ticks };
@@ -105,8 +105,10 @@ export default async function JudgeDemo() {
           <time dateTime={tick.startedAt.toISOString()}>{tick.startedAt.toISOString()}</time>
           {tick.source === "vercel-fallback"
             ? <span>Vercel daily fallback · <code>{tick.id}</code></span>
-            : <a href={`https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/${tick.id}`}>GitHub clock run {tick.id}</a>}
-          <span>{tick.outcome.replaceAll("_", " ")} · {tick.processed} of {tick.due} due{tick.publicOutcome ? ` · Public Scout ${tick.publicOutcome}` : ""}</span>
+            : tick.source === "secondary-clock" ? <span>Independent clock · <code>{tick.id}</code></span>
+              : <a href={"https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/" + (tick.workflowRunId ?? tick.id)}>GitHub clock run {tick.workflowRunId ?? tick.id}</a>}
+          <span>{tick.outcome.replaceAll("_", " ")} · {tick.processed} of {tick.due} due attempted
+            {tick.completed !== null && (" · " + tick.completed + " completed")}{tick.publicOutcome ? ` · Public Scout ${tick.publicOutcome}` : ""}</span>
         </li>)}</ul> : <p role="status">Awaiting the first recorded clock dispatch.</p>}
         <Link href="/agents#scheduler-provenance">Open the scheduler log</Link>
       </div>
