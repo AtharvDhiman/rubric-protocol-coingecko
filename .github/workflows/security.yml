@@ -132,8 +132,14 @@ jobs:
                           rule["id"]: float(rule.get("properties", {}).get("security-severity", 0))
                           for tool in tools for rule in tool.get("rules", [])
                       }
-                      high.extend(result["ruleId"] for result in run.get("results", [])
-                                  if severity.get(result["ruleId"], 0) >= 7)
+                      for result in run.get("results", []):
+                          if severity.get(result["ruleId"], 0) < 7:
+                              continue
+                          for location in result.get("locations", []):
+                              physical = location.get("physicalLocation", {})
+                              path = physical.get("artifactLocation", {}).get("uri", "(unknown)")
+                              line = physical.get("region", {}).get("startLine", "?")
+                              high.append(f'{result["ruleId"]} {path}:{line}')
           if high:
               raise SystemExit("High or critical CodeQL results require review: " + ", ".join(sorted(set(high))))
           PY

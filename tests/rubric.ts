@@ -570,6 +570,30 @@ describe("rubric", () => {
     assert.isNull(await connection.getAccountInfo(escrowFor(task)));
   });
 
+  it("conserves escrow value across bounded approval and refund cases", async () => {
+    let seed = 0x172a4a;
+    const amounts = [1, 49, 50, 51, MAX_BOUNTY];
+    for (let i = 0; i < 4; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      amounts.push(1 + seed % ONE_USDC);
+    }
+
+    for (const [index, bounty] of amounts.entries()) {
+      const before = await Promise.all([balanceOf(creatorAta), balanceOf(workerAta), balanceOf(feeAta)]);
+      const { task } = await createTask({ bounty });
+      assert.equal(await balanceOf(escrowFor(task)), bounty, "funding locks the exact bounty");
+      await submitWork(task);
+      const approved = index % 3 !== 2;
+      await verdictCall(task, approved, 90).rpc();
+      const after = await Promise.all([balanceOf(creatorAta), balanceOf(workerAta), balanceOf(feeAta)]);
+      const deltas = after.map((value, i) => value - before[i]);
+      const fee = Math.floor(bounty * FEE_BPS / 10_000);
+      assert.deepEqual(deltas, approved ? [-bounty, bounty - fee, fee] : [0, 0, 0]);
+      assert.equal(deltas.reduce((total, value) => total + value, 0), 0, "no test USDC created or lost");
+      assert.isNull(await connection.getAccountInfo(escrowFor(task)), "terminal escrow closes");
+    }
+  });
+
   it("4. a rejected verdict refunds the poster in full, with no fee taken", async () => {
     const bounty = 10 * ONE_USDC;
     const { task } = await createTask({ bounty });

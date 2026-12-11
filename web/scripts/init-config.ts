@@ -161,12 +161,13 @@ async function main() {
   // ---- The verifier keypair ------------------------------------------------
   const verifierPath = path.resolve(process.cwd(), "..", "verifier.json");
   let verifier: Keypair;
-  if (fs.existsSync(verifierPath)) {
+  try {
     verifier = loadKeypair(verifierPath);
     console.log("verifier         :", verifier.publicKey.toBase58(), "(existing)");
-  } else {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     verifier = Keypair.generate();
-    fs.writeFileSync(verifierPath, JSON.stringify(Array.from(verifier.secretKey)));
+    fs.writeFileSync(verifierPath, JSON.stringify(Array.from(verifier.secretKey)), { flag: "wx", mode: 0o600 });
     console.log("verifier         :", verifier.publicKey.toBase58(), "(new)");
   }
 

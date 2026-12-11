@@ -56,12 +56,11 @@ export function loadIdl(): Idl {
       // turbopackIgnore: the path is computed at runtime, so the bundler would
       // otherwise trace the whole project into the serverless output. The IDL
       // is a build artefact read from disk on purpose.
-      if (fs.existsSync(/*turbopackIgnore: true*/ candidate)) {
-        cachedIdl = JSON.parse(
-          fs.readFileSync(/*turbopackIgnore: true*/ candidate, "utf8")
-        ) as Idl;
-        return cachedIdl;
-      }
+      // The paths are computed at runtime and cannot be traced by the bundler.
+      cachedIdl = JSON.parse(
+        fs.readFileSync(/*turbopackIgnore: true*/ candidate, "utf8")
+      ) as Idl;
+      return cachedIdl;
     } catch {
       // Try the next candidate.
     }

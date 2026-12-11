@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./browser-zod";
 
 export const MARKET_SCHEDULE_MS = 86_400_000;
 export const SOL_MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
