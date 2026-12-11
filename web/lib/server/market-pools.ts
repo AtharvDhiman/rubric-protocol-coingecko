@@ -2,6 +2,7 @@ import "server-only";
 import { PublicKey } from "@solana/web3.js";
 import { z } from "zod";
 import { SOL_MINT_PATTERN, type PoolObservation } from "@/lib/market-scout";
+import { summarizePoolReserves } from "@/lib/pool-coverage";
 import { coinGeckoRequest, type CoinGeckoObservation } from "./coingecko-client";
 import { readMintAuthorities } from "./research-mint";
 
@@ -91,8 +92,17 @@ export async function observeWatchedMint(mint: string): Promise<PoolObservation>
   const topPools = mapping(mapping(data?.relationships)?.top_pools)?.data;
   const related = z.array(z.object({ id: z.string() })).safeParse(topPools).data ?? [];
   const includes = z.array(z.object({ id: z.string(), type: z.string(), attributes })).safeParse(payload?.included).data ?? [];
-  const primary = related.map(({ id }) => includes.find(item => item.id === id && item.type === "pool" &&
-    isSolanaAddress(item.attributes.address) && id === `solana_${item.attributes.address}`)).find(Boolean)?.attributes;
+  const observedPools = related.flatMap(({ id }) => {
+    const pool = includes.find(item => item.id === id && item.type === "pool" &&
+      isSolanaAddress(item.attributes.address) && id === `solana_${item.attributes.address}`);
+    return pool ? [pool.attributes] : [];
+  });
+  const primary = observedPools[0];
+  const reserves = observedPools.flatMap(pool => isSolanaAddress(pool.address) ?
+    [{ address: pool.address, reserveUsd: amount(pool.reserve_in_usd) }] : []);
+  const coverage = summarizePoolReserves(reserves);
+  const poolCoverage = { ...coverage, listed: new Set(related.map(pool => pool.id)).size,
+    poolIds: [...new Set(reserves.map(pool => pool.address))].sort() };
   if (!isSolanaAddress(primary?.address)) throw new Error("No verified pool for this token.");
   const counts = mapping(mapping(primary.transactions)?.h24);
   const buys = amount(counts?.buys);
@@ -104,7 +114,7 @@ export async function observeWatchedMint(mint: string): Promise<PoolObservation>
     marketCap: amount(fields.market_cap_usd), fdv: amount(fields.fdv_usd),
     change24h: amount(mapping(primary.price_change_percentage)?.h24, true),
     transactions24h: buys === null || sells === null ? null : buys + sells,
-    topHolderShare: null, mintAuthority: null, freezeAuthority: null, discovery: "watchlist",
+    topHolderShare: null, mintAuthority: null, freezeAuthority: null, discovery: "watchlist", poolCoverage,
     endpoint: response.endpoint, sourceUrl: `https://www.geckoterminal.com/solana/pools/${primary.address}`,
   });
 }

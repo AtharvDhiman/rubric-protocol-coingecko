@@ -4,14 +4,16 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import bs58 from "bs58";
 import { beforeEach, expect, it, vi } from "vitest";
 import { scoutCommandMessage, type ScoutCommand } from "@/lib/scout-command";
+import { defaultScoutSettings } from "@/lib/market-scout";
 
-const mocks = vi.hoisted(() => ({ createMany: vi.fn(), upsert: vi.fn(), run: vi.fn(), updateMany: vi.fn() }));
+const mocks = vi.hoisted(() => ({ createMany: vi.fn(), upsert: vi.fn(), run: vi.fn(), updateMany: vi.fn(), archive: vi.fn(), agent: vi.fn(), notifications: vi.fn(), lease: vi.fn(), release: vi.fn() }));
 vi.mock("@/lib/demo", () => ({ DEMO_MODE: false }));
 vi.mock("@/lib/db", () => ({ prisma: {
-  marketCommand: { createMany: mocks.createMany }, marketAgent: { upsert: mocks.upsert },
-  scoutNotification: { updateMany: mocks.updateMany },
+  marketCommand: { createMany: mocks.createMany }, marketAgent: { upsert: mocks.upsert, findUnique: mocks.agent, updateMany: mocks.archive },
+  scoutNotification: { updateMany: mocks.updateMany, findMany: mocks.notifications },
 } }));
 vi.mock("./market-orchestrator", () => ({ ensurePublicScout: vi.fn(), PUBLIC_SCOUT: "public-scout", runMarketScout: mocks.run }));
+vi.mock("./automation-lease", () => ({ acquireAutomationLease: mocks.lease, releaseAutomationLease: mocks.release }));
 import { POST } from "@/app/api/scout/command/route";
 
 const origin = "https://rubric.example";
@@ -31,6 +33,11 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.createMany.mockResolvedValue({ count: 1 });
   mocks.run.mockResolvedValue({ status: "succeeded" });
+  mocks.lease.mockResolvedValue("local-test-lease");
+  mocks.archive.mockResolvedValue({ count: 1 });
+  mocks.upsert.mockResolvedValue({ id: wallet, expiresAt: null });
+  mocks.agent.mockResolvedValue(null);
+  mocks.notifications.mockResolvedValue([]);
   mocks.updateMany.mockResolvedValue({ count: 1 });
 });
 it("rejects cross-origin, stale and tampered commands before writing", async () => {
@@ -60,4 +67,31 @@ it("acknowledges an inbox item only for the wallet authenticated by the signatur
   });
   mocks.updateMany.mockResolvedValueOnce({ count: 0 });
   expect((await call(build({ action: "acknowledge", notificationId }))).status).toBe(404);
+});
+
+it("archives the authorized wallet configuration while retaining ledger history", async () => {
+  expect((await call(build({ action: "archive" }))).status).toBe(200);
+  expect(mocks.archive).toHaveBeenCalledWith({
+    where: { id: wallet, archivedAt: null },
+    data: expect.objectContaining({ paused: true, watchlist: [], archivedAt: expect.any(Date) }),
+  });
+  expect(mocks.release).toHaveBeenCalledWith("market-scout:" + wallet, "local-test-lease");
+});
+
+it("rejects already-expired configurations and releases protection after saving a valid rule", async () => {
+  const config = { watchlist: [wallet], intervalDays: 1, intervalMinutes: 60, paused: false,
+    settings: { ...defaultScoutSettings, monitoringFocus: "price" as const } };
+  expect((await call(build({ action: "configure", config: { ...config, expiresAt: "2020-01-01T00:00:00Z" } }))).status).toBe(400);
+  expect(mocks.upsert).not.toHaveBeenCalled();
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
+  expect((await call(build({ action: "configure", config: { ...config, expiresAt } }))).status).toBe(200);
+  expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({
+    where: { id: wallet }, create: expect.objectContaining({ expiresAt: new Date(expiresAt) }),
+  }));
+});
+
+it("defers changes while a run owns the same watchlist lease", async () => {
+  mocks.lease.mockResolvedValueOnce(null);
+  expect((await call(build({ action: "archive" }))).status).toBe(409);
+  expect(mocks.archive).not.toHaveBeenCalled();
 });

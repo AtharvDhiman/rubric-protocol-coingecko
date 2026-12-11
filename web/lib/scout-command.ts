@@ -6,6 +6,7 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("read") }).strict(),
   z.object({ action: z.literal("configure"), config: scoutConfigSchema }).strict(),
   z.object({ action: z.literal("run") }).strict(),
+  z.object({ action: z.literal("archive") }).strict(),
   z.object({ action: z.literal("run_public") }).strict(),
   z.object({ action: z.literal("check_provider") }).strict(),
   z.object({ action: z.literal("acknowledge"), notificationId: z.string().regex(/^c[a-z0-9]{15,39}$/) }).strict(),

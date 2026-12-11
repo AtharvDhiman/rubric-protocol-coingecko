@@ -95,13 +95,15 @@ export async function answerMarketQuestion(question: string, allowModel: boolean
     return { ...base, text: "Review the exact 24-hour volume threshold in an unsigned escrow draft.", href: `/create?${params}` };
   }
   if (tool === "monitor") {
-    const focus = /\b(?:holder|concentration)\b/i.test(question) ? "holders"
+    const focus = /\bpool (?:reserve |liquidity )?concentration\b/i.test(question) && plan.addresses.length ? "pool_concentration"
+      : /\b(?:holder|concentration)\b/i.test(question) && plan.addresses.length ? "holders"
+      : /\bprice\b/i.test(question) && plan.addresses.length ? "price"
       : /\b(?:liquidity|reserve)\b/i.test(question) && plan.addresses.length ? "liquidity"
       : /\bvolume\b/i.test(question) && plan.addresses.length ? "volume"
       : /\brisk\b/i.test(question) && plan.addresses.length ? "risk"
       : /\b(?:work|escrow|verification)\b/i.test(question) && plan.addresses.length ? "verification" : "emerging";
     return { ...base, text: `${scoutTemplates[focus].description} Review the draft before signing to enable in-app alerts.`,
-      href: monitoringLink(focus, { mint: plan.addresses[0], minimumUsd: plan.minimumUsd ?? undefined }), linkLabel: "Review unsigned monitoring draft" };
+      href: monitoringLink(focus, { mint: plan.addresses[0], minimumUsd: focus === "emerging" ? plan.minimumUsd ?? undefined : undefined }), linkLabel: "Review unsigned monitoring draft" };
   }
   if (tool === "verdict" && plan.taskId) {
     const task = await prisma.task.findFirst({ where: { id: plan.taskId, state: { in: ["SETTLED", "REFUNDED", "HELD"] } }, select: { state: true, heldReason: true, verdictJson: true } });

@@ -19,7 +19,7 @@ async function dispatch(trigger?: ScoutTrigger) {
     if (!trigger) return NextResponse.json(result);
     return NextResponse.json({
       id: trigger.id, source: trigger.source, status: result.status,
-      processed: result.runs.filter(run => !["busy", "waiting", "paused", "already_recorded"].includes(run.status)).length,
+      processed: result.runs.filter(run => !["busy", "waiting", "paused", "expired", "already_recorded"].includes(run.status)).length,
       completed: result.runs.filter(run => run.status === "succeeded").length,
     });
   } catch (error) {

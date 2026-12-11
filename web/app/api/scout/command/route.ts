@@ -4,15 +4,65 @@ import bs58 from "bs58";
 import { PublicKey } from "@solana/web3.js";
 import { DEMO_MODE } from "@/lib/demo";
 import { prisma } from "@/lib/db";
-import { defaultScoutSettings } from "@/lib/market-scout";
+import { defaultScoutSettings, MARKET_SCHEDULE_MS, type scoutConfigSchema } from "@/lib/market-scout";
+import type { z } from "zod";
 import { scoutCommandMessage, signedCommandSchema } from "@/lib/scout-command";
 import { checkCoinGeckoWebSocket, coinGeckoAccountSummary } from "@/lib/server/coingecko-entitlements";
 import { ensurePublicScout, PUBLIC_SCOUT, runMarketScout } from "@/lib/server/market-orchestrator";
 import { isSolanaAddress } from "@/lib/server/market-pools";
+import { acquireAutomationLease, releaseAutomationLease } from "@/lib/server/automation-lease";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
 const reply = (error: string, status: number) => NextResponse.json({ error }, { status });
+
+async function scoutState(wallet: string) {
+  const [agent, notifications] = await Promise.all([
+    prisma.marketAgent.findUnique({ where: { id: wallet }, include: {
+      runs: { take: 8, orderBy: { startedAt: "desc" }, include: { snapshots: { take: 20 } } },
+    } }),
+    prisma.scoutNotification.findMany({ where: { wallet },
+      orderBy: [{ readAt: { sort: "asc", nulls: "first" } }, { createdAt: "desc" }], take: 25,
+      select: { id: true, kind: true, message: true, taskId: true, createdAt: true, readAt: true },
+    }),
+  ]);
+  return { agent: agent ? { ...agent, expired: Boolean(agent.expiresAt && agent.expiresAt.getTime() <= Date.now()) } : null,
+    notifications };
+}
+
+async function changeRule(wallet: string, config: z.infer<typeof scoutConfigSchema> | null) {
+  const leaseId = "market-scout:" + wallet;
+  const now = new Date();
+  const expiresAt = config?.expiresAt ? new Date(config.expiresAt) : null;
+  if (expiresAt && (expiresAt <= now || expiresAt.getTime() - now.getTime() > 90 * MARKET_SCHEDULE_MS)) {
+    return reply("Choose an expiry within the next 90 days.", 400);
+  }
+  const token = await acquireAutomationLease(leaseId);
+  if (!token) return reply("A watchlist run is in progress. Sign a fresh request once it finishes.", 409);
+  try {
+    if (!config) {
+      const result = await prisma.marketAgent.updateMany({
+        where: { id: wallet, archivedAt: null },
+        data: { paused: true, archivedAt: now, expiresAt: null, watchlist: [], settings: defaultScoutSettings },
+      });
+      return result.count ? NextResponse.json(await scoutState(wallet)) : reply("There is no active watchlist to archive.", 404);
+    }
+    const { expiresAt: requestedExpiry, ...configuration } = config;
+    const data = { ...configuration, watchlist: [...new Set(config.watchlist)],
+      ...(requestedExpiry !== undefined ? { expiresAt } : {}), archivedAt: null };
+    const existing = await prisma.marketAgent.findUnique({ where: { id: wallet } });
+    const cadenceChanged = data.intervalMinutes !== undefined && data.intervalMinutes !== existing?.intervalMinutes ||
+      data.intervalDays !== existing?.intervalDays;
+    const resuming = existing?.paused || existing?.archivedAt || (existing?.expiresAt && existing.expiresAt <= now);
+    const agent = await prisma.marketAgent.upsert({ where: { id: wallet },
+      create: { id: wallet, ...data }, update: { ...data,
+        ...(!data.paused && (resuming || cadenceChanged) ? { nextRunAt: now } : {}),
+      } });
+    return NextResponse.json({ agent: { ...agent, expired: Boolean(agent.expiresAt && agent.expiresAt <= now) } });
+  } finally {
+    await releaseAutomationLease(leaseId, token);
+  }
+}
 
 export async function POST(request: Request) {
   if (DEMO_MODE) return reply("Persistent monitoring requires a database.", 503);
@@ -37,29 +87,14 @@ export async function POST(request: Request) {
   try {
     const accepted = await prisma.marketCommand.createMany({ data: { id: `${wallet}:${nonce}`, wallet, action: command.action }, skipDuplicates: true });
     if (!accepted.count) return reply("This authorization was already used.", 409);
-    if (command.action === "read") {
-      const [agent, notifications] = await Promise.all([prisma.marketAgent.findUnique({ where: { id: wallet }, include: {
-        runs: { take: 8, orderBy: { startedAt: "desc" }, include: { snapshots: { take: 20 } } },
-      } }), prisma.scoutNotification.findMany({ where: { wallet },
-        orderBy: [{ readAt: { sort: "asc", nulls: "first" } }, { createdAt: "desc" }], take: 25,
-        select: { id: true, kind: true, message: true, taskId: true, createdAt: true, readAt: true },
-      })]);
-      return NextResponse.json({ agent, notifications });
-    }
+    if (command.action === "read") return NextResponse.json(await scoutState(wallet));
     if (command.action === "acknowledge") {
       const readAt = new Date();
       const result = await prisma.scoutNotification.updateMany({ where: { id: command.notificationId, wallet, readAt: null }, data: { readAt } });
       return result.count ? NextResponse.json({ readAt }) : reply("An unread notification with this ID was not found.", 404);
     }
-    if (command.action === "configure") {
-      const data = { ...command.config, watchlist: [...new Set(command.config.watchlist)] };
-      const existing = await prisma.marketAgent.findUnique({ where: { id: wallet } });
-      const cadenceChanged = data.intervalMinutes !== undefined && data.intervalMinutes !== existing?.intervalMinutes;
-      const agent = await prisma.marketAgent.upsert({ where: { id: wallet },
-        create: { id: wallet, ...data }, update: { ...data,
-          ...(!data.paused && (existing?.paused || cadenceChanged) ? { nextRunAt: new Date() } : {}),
-        } });
-      return NextResponse.json({ agent });
+    if (command.action === "configure" || command.action === "archive") {
+      return await changeRule(wallet, command.action === "configure" ? command.config : null);
     }
     if (command.action === "check_provider") {
       const [entitlement, webSocket] = await Promise.all([coinGeckoAccountSummary(), checkCoinGeckoWebSocket()]);
@@ -71,7 +106,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ run, agent: agent.id, entitlement: await coinGeckoAccountSummary() });
     }
     await prisma.marketAgent.upsert({ where: { id: wallet }, update: {}, create: { id: wallet, watchlist: [], settings: defaultScoutSettings } });
-    return NextResponse.json(await runMarketScout(wallet, true));
+    const run = await runMarketScout(wallet, true);
+    return NextResponse.json({ ...run, ...await scoutState(wallet) });
   } catch (error) {
     console.error("[market-scout] command failed", error instanceof Error ? error.name : "unknown");
     return reply("Market Scout could not complete the request.", 503);

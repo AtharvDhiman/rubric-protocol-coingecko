@@ -7,6 +7,7 @@ import { acquireAutomationLease, releaseAutomationLease } from "./automation-lea
 import { CoinGeckoError } from "./coingecko-client";
 import { discoverMarketPools, enrichPool, observeWatchedMint } from "./market-pools";
 import { marketNotificationEvents } from "./scout-notifications";
+import { evaluateMonitoringSignals } from "@/lib/market-signals";
 import { retainScoutHistory } from "./scout-retention";
 
 export const PUBLIC_SCOUT = "public-scout";
@@ -89,22 +90,9 @@ async function collect(agent: MarketAgent) {
     const risk = riskAssessment(pool, settings);
     const prior = previousByMint.get(pool.mint);
     const previous = previousPool(prior?.evidence);
-    const alerts: string[] = [];
     const match = matchesScout(pool, settings);
-    const focus = settings.monitoringFocus;
-    if ((!focus || focus === "emerging") && match && !previous) alerts.push("New matching token");
-    if ((!focus || focus === "liquidity") && pool.liquidity !== null && pool.liquidity < 25_000) alerts.push("Thin reported pool liquidity");
-    if (!focus && pool.change24h !== null && Math.abs(pool.change24h) >= settings.priceMovePct) alerts.push("Significant 24h price movement");
-    if ((!focus || focus === "liquidity") && previous?.pool === pool.pool && previous.liquidity && pool.liquidity !== null &&
-      100 * (1 - pool.liquidity / previous.liquidity) >= settings.liquidityDropPct) alerts.push("Reserve fell since prior run");
-    if ((!focus || focus === "volume" || focus === "verification") && previous?.pool === pool.pool && previous.volume &&
-      pool.volume !== null && pool.volume >= previous.volume * 2) alerts.push("24h volume doubled since prior run");
-    if (focus === "holders" && pool.topHolderShare !== null && pool.topHolderShare >= 50) alerts.push("Reported top holders account for at least 50% of supply");
-    if ((!focus || focus === "risk") && prior?.risk != null && risk.score != null && previous && previous.pool === pool.pool &&
-        (previous.topHolderShare === null) === (pool.topHolderShare === null) &&
-        (previous.mintAuthority === null) === (pool.mintAuthority === null) &&
-        Math.abs(prior.risk - risk.score) >= 15) alerts.push("Risk score changed by at least 15 points");
-    results.push({ pool, risk, alerts, ranking: rankPool(pool), match });
+    const signals = evaluateMonitoringSignals(pool, previous, settings, match, risk.score, prior?.risk ?? null);
+    results.push({ pool, risk, alerts: signals.map(signal => signal.label), signals, ranking: rankPool(pool), match });
   }
   const sourceFailures = [newPools, trendingPools, ...watchResults].filter(result => result.status === "rejected").length;
   return { results, sourceFailures, discovered: candidates.length, checked: results.length, watched: watched.length };
@@ -117,7 +105,8 @@ export async function runMarketScout(agentId: string, manual = false) {
   try {
     const now = new Date();
     const agent = await prisma.marketAgent.findUnique({ where: { id: agentId } });
-    if (!agent || agent.paused) return { status: "paused" } as const;
+    if (!agent || agent.paused || agent.archivedAt) return { status: "paused" } as const;
+    if (agent.expiresAt && agent.expiresAt <= now) return { status: "expired" } as const;
     if (!manual && agent.nextRunAt > now) return { status: "waiting" } as const;
     const unfinished = await prisma.marketRun.findFirst({
       where: { agentId, OR: [{ status: "running", startedAt: { lte: new Date(now.getTime() - STALE_RUN_MS) } }, { status: "retry", retryAt: { lte: now } }] },
@@ -216,7 +205,8 @@ export async function runMarketSchedule(trigger?: ScoutTrigger) {
     await prisma.scoutHeartbeat.upsert({ where: { id: SCOUT_HEARTBEAT },
       create: { id: SCOUT_HEARTBEAT, startedAt }, update: { startedAt } });
     const publicScout = await ensurePublicScout();
-    const where = { paused: false, nextRunAt: { lte: startedAt } };
+    const where = { paused: false, archivedAt: null, nextRunAt: { lte: startedAt },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: startedAt } }] };
     const publicDue = !publicScout.paused && publicScout.nextRunAt <= startedAt;
     const budget = trigger && trigger.source !== "vercel-fallback" ? tickLimit() : OWNERS_PER_TICK;
     const [privateDue, count] = await Promise.all([
@@ -231,7 +221,7 @@ export async function runMarketSchedule(trigger?: ScoutTrigger) {
       runs.push(...results.map(item => item.status === "fulfilled" ? item.value : { status: "error" as const }));
     }
     const finishedAt = new Date();
-    const processed = runs.filter(run => !["busy", "waiting", "paused", "already_recorded"].includes(run.status));
+    const processed = runs.filter(run => !["busy", "waiting", "paused", "expired", "already_recorded"].includes(run.status));
     if (trigger) {
       const publicRun = publicDue ? runs[0] : undefined;
       await prisma.scoutTick.update({ where: { id: trigger.id }, data: {

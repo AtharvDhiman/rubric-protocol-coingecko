@@ -142,6 +142,8 @@ model MarketAgent {
   paused       Boolean  @default(false)
   nextRunAt    DateTime @default(now())
   lastRunAt    DateTime?
+  expiresAt    DateTime?
+  archivedAt   DateTime?
   updatedAt    DateTime @updatedAt
   runs         MarketRun[]
 

@@ -135,3 +135,9 @@ it("recovers only an interrupted dispatch and keeps locked work in the backlog",
     data: expect.objectContaining({ due: 4, processed: 1, completed: 1, deferred: 3, publicRunId: null }),
   }));
 });
+
+it("leaves expired watchlists untouched before contacting providers", async () => {
+  mocks.agent.mockResolvedValueOnce({ paused: false, expiresAt: new Date(0) });
+  await expect(runMarketScout("scout", true)).resolves.toEqual({ status: "expired" });
+  expect(mocks.discover).not.toHaveBeenCalled();
+});

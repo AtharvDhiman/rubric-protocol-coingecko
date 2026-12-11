@@ -3,7 +3,7 @@ import { z } from "zod";
 export const MARKET_SCHEDULE_MS = 86_400_000;
 export const SOL_MINT_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 export const WATCHLIST_LIMIT = 4;
-export const MONITORING_FOCUSES = ["emerging", "liquidity", "volume", "holders", "risk", "verification"] as const;
+export const MONITORING_FOCUSES = ["emerging", "liquidity", "volume", "price", "holders", "pool_concentration", "risk", "verification"] as const;
 export type MonitoringFocus = typeof MONITORING_FOCUSES[number];
 export const MARKET_FACTORS = ["liquidity", "concentration", "priceMove", "activity", "age", "authorities", "turnover", "valuation"] as const;
 type Factor = typeof MARKET_FACTORS[number];
@@ -29,6 +29,10 @@ export const scoutSettingsSchema = z.object({
   requireRevokedAuthorities: z.boolean(),
   liquidityDropPct: z.number().min(1).max(100),
   priceMovePct: z.number().min(1).max(500),
+  volumeSpikeMultiplier: z.number().finite().min(1.1).max(20).optional(),
+  holderAlertPct: z.number().finite().min(1).max(100).optional(),
+  poolShareChangePoints: z.number().finite().min(1).max(100).optional(),
+  riskChangePoints: z.number().int().min(1).max(100).optional(),
   monitoringFocus: z.enum(MONITORING_FOCUSES).optional(),
   weights,
 }).strict().refine(x => x.maxLiquidity === null || x.minLiquidity <= x.maxLiquidity, { message: "Minimum liquidity exceeds maximum" });
@@ -46,6 +50,7 @@ export const scoutConfigSchema = z.object({
   watchlist: watchlistSchema, intervalDays: z.number().int().min(1).max(30),
   intervalMinutes: z.number().int().min(15).max(1440).nullable().optional(),
   paused: z.boolean(), settings: scoutSettingsSchema, notificationsEnabled: z.boolean().optional(),
+  expiresAt: z.iso.datetime().nullable().optional(),
 }).strict().refine(config => !config.settings.monitoringFocus || config.settings.monitoringFocus === "emerging" || config.watchlist.length > 0);
 
 export type PoolObservation = {
@@ -68,6 +73,7 @@ export type PoolObservation = {
   discovery: "new" | "trending" | "watchlist";
   endpoint: string;
   sourceUrl: string;
+  poolCoverage?: { counted: number; listed: number; leadingSharePct: number | null; poolIds: string[] };
   holderSource?: string;
   authoritySource?: string;
 };
