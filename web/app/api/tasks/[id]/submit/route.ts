@@ -14,6 +14,8 @@ import { prisma } from "@/lib/db";
 import { hashSubmissionHex } from "@/lib/hash";
 import { verifyWorkerProof } from "@/lib/server/worker-auth";
 import type { WorkerProof } from "@/lib/worker-auth";
+import { readBoundedJson } from "@/lib/server/bounded-json";
+import { checkTaskRequestBudget } from "@/lib/server/task-request-budget";
 
 export const runtime = "nodejs";
 
@@ -32,14 +34,10 @@ export async function POST(
 
   const { id } = await context.params;
 
-  let body: Record<string, unknown>;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Request body must be JSON." }, { status: 400 });
-  }
+  const body = await readBoundedJson(request, 128 * 1024);
+  if (!body.ok) return NextResponse.json({ error: "Could not read the submission." }, { status: body.status });
 
-  const { content, workerAddress, proof } = body ?? {};
+  const { content, workerAddress, proof } = (body.value ?? {}) as Record<string, unknown>;
 
   if (typeof content !== "string" || content.trim().length === 0) {
     return NextResponse.json(
@@ -67,6 +65,9 @@ export async function POST(
       { status: 400 }
     );
   }
+
+  const limited = await checkTaskRequestBudget(request, "submit");
+  if (limited) return limited;
 
   const task = await prisma.task.findUnique({ where: { id } });
   if (!task || task.state === "PENDING") {
@@ -121,10 +122,11 @@ export async function POST(
     );
   }
 
-
-
-  await prisma.task.update({
-    where: { id },
+  const updated = await prisma.task.updateMany({
+    where: {
+      id, state: "OPEN", deadline: { gt: new Date() },
+      OR: [{ workerAddress: null }, { workerAddress, submissionHash: task.submissionHash }],
+    },
     data: {
       submissionContent: content,
       submissionHash,
@@ -134,5 +136,8 @@ export async function POST(
     },
   });
 
+  if (!updated.count) {
+    return NextResponse.json({ error: "The staged submission changed. Refresh before trying again." }, { status: 409 });
+  }
   return NextResponse.json({ id, submissionHash });
 }

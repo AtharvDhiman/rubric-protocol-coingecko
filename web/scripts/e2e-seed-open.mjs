@@ -24,6 +24,8 @@ const program = new Program(idl, new AnchorProvider(conn, new W(admin), { commit
 
 const deadline = Math.floor(Date.now()/1000) + 24*3600;
 const baseUnits = 6_000_000;
+// The browser fixture runs against a fixed loopback server.
+// nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
 const draft = await (await fetch("http://127.0.0.1:4300/api/tasks", {
   method: "POST", headers: {"content-type":"application/json"},
   body: JSON.stringify({
@@ -48,6 +50,8 @@ const sig = await program.methods.createTask(
     creatorTokenAccount: getAssociatedTokenAddressSync(mint, admin.publicKey) })
   .rpc();
 
+// The browser fixture runs against a fixed loopback server.
+// nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
 const confirm = await (await fetch("http://127.0.0.1:4300/api/tasks/confirm", {
   method: "POST", headers: {"content-type":"application/json"},
   body: JSON.stringify({ id: draft.id, signature: sig, kind: "create" }),

@@ -1,7 +1,7 @@
 import "server-only";
 import { exactMarketDecimal, type MarketObservation } from "@/lib/market-policy";
 import { coinGeckoRequest } from "@/lib/server/coingecko-client";
-import { z } from "zod";
+import { z } from "./browser-zod";
 
 const TOKEN_MARKER = /\bCOINGECKO_TOKEN:([1-9A-HJ-NP-Za-km-z]{32,44})\b/g;
 const MAX_TOKENS_PER_RULING = 5;

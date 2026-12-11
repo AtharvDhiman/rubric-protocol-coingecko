@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./browser-zod";
 import { hashVerdictHex } from "./hash";
 import { scoutConfigSchema, SOL_MINT_PATTERN } from "./market-scout";
 

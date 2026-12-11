@@ -33,13 +33,15 @@ const jobs = [
 
 let copied = 0;
 for (const job of jobs) {
-  if (!fs.existsSync(job.from)) {
-    console.error(`  missing: ${job.label} not found at ${job.from}`);
+  fs.mkdirSync(path.dirname(job.to), { recursive: true });
+  try {
+    fs.copyFileSync(job.from, job.to);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+    console.error("  missing:", job.label, "not found at", job.from);
     continue;
   }
-  fs.mkdirSync(path.dirname(job.to), { recursive: true });
-  fs.copyFileSync(job.from, job.to);
-  console.log(`  copied:  ${job.label} -> ${path.relative(webRoot, job.to)}`);
+  console.log("  copied:", job.label, "->", path.relative(webRoot, job.to));
   copied++;
 }
 

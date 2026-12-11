@@ -14,11 +14,18 @@
 
 import { NextResponse } from "next/server";
 import { DEMO_MODE, DEMO_WRITE_MESSAGE } from "@/lib/demo";
+import bs58 from "bs58";
 import { PublicKey } from "@solana/web3.js";
 import { prisma } from "@/lib/db";
-import { fetchTask, transactionSucceeded } from "@/lib/server/program";
+import { fetchTask, verifyTaskReceipt } from "@/lib/server/program";
+import { taskPda } from "@/lib/solana";
+import { readBoundedJson } from "@/lib/server/bounded-json";
+import { checkTaskRequestBudget } from "@/lib/server/task-request-budget";
 
 export const runtime = "nodejs";
+
+const receiptInstructions = { create: "create_task", submit: "submit_work", reclaim: "reclaim_expired" } as const;
+const conflict = () => NextResponse.json({ error: "Task state changed. Refresh and check the latest status." }, { status: 409 });
 
 export async function POST(request: Request) {
   // No database, so there is nothing to write to. Say so plainly rather than
@@ -27,46 +34,37 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: DEMO_WRITE_MESSAGE }, { status: 503 });
   }
 
-  let body: Record<string, unknown>;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Request body must be JSON." }, { status: 400 });
-  }
-
-  const { id, signature, kind } = body ?? {};
-  if (typeof id !== "string" || typeof signature !== "string") {
+  const body = await readBoundedJson(request, 2048);
+  if (!body.ok) return NextResponse.json({ error: "Could not read the receipt request." }, { status: body.status });
+  const { id, signature, kind } = (body.value ?? {}) as Record<string, unknown>;
+  if (typeof id !== "string" || !id || id.length > 40 || typeof signature !== "string" ||
+      !/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(signature) || bs58.decode(signature).length !== 64) {
     return NextResponse.json(
       { error: "id and signature are required." },
       { status: 400 }
     );
   }
-  const step: "create" | "submit" | "reclaim" =
-    kind === "submit" ? "submit" : kind === "reclaim" ? "reclaim" : "create";
+  if (kind !== undefined && kind !== "create" && kind !== "submit" && kind !== "reclaim") {
+    return NextResponse.json({ error: "Unknown receipt type." }, { status: 400 });
+  }
+  const step = kind ?? "create";
+
+  const limited = await checkTaskRequestBudget(request, "confirm");
+  if (limited) return limited;
 
   const task = await prisma.task.findUnique({ where: { id } });
   if (!task) {
     return NextResponse.json({ error: "Task not found." }, { status: 404 });
   }
 
-  // 1. Did the transaction actually land?
-  const landed = await transactionSucceeded(signature);
-  if (!landed.ok) {
-    return NextResponse.json(
-      { error: landed.reason ?? "Transaction could not be confirmed." },
-      { status: 409 }
-    );
-  }
-
-  // 2. What does the chain actually say about this task?
   let onChain;
   try {
-    onChain = await fetchTask(
-      new PublicKey(task.creatorAddress),
-      task.onchainTaskId
-    );
+    const creator = new PublicKey(task.creatorAddress);
+    const receipt = await verifyTaskReceipt(signature, taskPda(creator, task.onchainTaskId), receiptInstructions[step]);
+    if (!receipt.ok) return NextResponse.json({ error: receipt.reason }, { status: 409 });
+    onChain = await fetchTask(creator, task.onchainTaskId);
   } catch (error) {
-    console.error("[confirm] chain read failed:", error);
+    console.error("[confirm] chain read failed:", error instanceof Error ? error.name : "unknown");
     return NextResponse.json(
       { error: "Could not read the task from the chain. Try again shortly." },
       { status: 503 }
@@ -107,26 +105,25 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
-    const updated = await prisma.task.update({
-      where: { id },
+    if (task.state === "OPEN" && task.txCreate === signature) return NextResponse.json({ id, state: "OPEN" });
+    const updated = await prisma.task.updateMany({
+      where: { id, state: { in: ["PENDING", "OPEN"] } },
       data: { state: "OPEN", txCreate: signature },
     });
-    return NextResponse.json({ id: updated.id, state: updated.state });
+    return updated.count ? NextResponse.json({ id, state: "OPEN" }) : conflict();
   }
 
   if (step === "reclaim") {
-    // The poster took the escrow back after the window closed. Trust the chain,
-    // not the caller: `reclaim_expired` is the only way a task reaches Refunded
-    // this way, and it is terminal, so if the chain does not say Refunded then
-    // whatever this signature did, it was not that.
+    // Preserve a verifier settlement record while reconciling an explicit reclaim.
     if (onChain.state !== "refunded") {
       return NextResponse.json(
         { error: `Task is ${onChain.state} on-chain, not refunded.` },
         { status: 409 }
       );
     }
-    const updated = await prisma.task.update({
-      where: { id },
+    if (task.state === "REFUNDED") return NextResponse.json({ id, state: "REFUNDED" });
+    const updated = await prisma.task.updateMany({
+      where: { id, state: { in: ["PENDING", "OPEN", "SUBMITTED", "HELD"] } },
       data: {
         state: "REFUNDED",
         // Cleared because the escrow account is closed and the money is back
@@ -135,7 +132,7 @@ export async function POST(request: Request) {
         heldReason: null,
       },
     });
-    return NextResponse.json({ id: updated.id, state: updated.state });
+    return updated.count ? NextResponse.json({ id, state: "REFUNDED" }) : conflict();
   }
 
   // step === "submit"
@@ -159,14 +156,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const updated = await prisma.task.update({
-    where: { id },
-    data: {
-      state: "SUBMITTED",
-      txSubmit: signature,
-      workerAddress: onChain.worker?.toBase58() ?? task.workerAddress,
-      submittedAt: new Date(),
-    },
+  const workerAddress = onChain.worker?.toBase58();
+  if (!workerAddress || workerAddress !== task.workerAddress) return conflict();
+  if (task.state === "SUBMITTED" && task.txSubmit === signature) {
+    return NextResponse.json({ id, state: "SUBMITTED" });
+  }
+  const updated = await prisma.task.updateMany({
+    where: { id, state: { in: ["OPEN", "SUBMITTED"] }, workerAddress, submissionHash: onChain.submissionHashHex },
+    data: { state: "SUBMITTED", txSubmit: signature, submittedAt: task.submittedAt ?? new Date() },
   });
-  return NextResponse.json({ id: updated.id, state: updated.state });
+  return updated.count ? NextResponse.json({ id, state: "SUBMITTED" }) : conflict();
 }

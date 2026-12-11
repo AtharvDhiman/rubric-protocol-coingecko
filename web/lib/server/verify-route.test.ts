@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => {
     health: vi.fn(),
     runVerdict: vi.fn(),
     acquireLease: vi.fn(),
+    checkTaskRequestBudget: vi.fn(),
   };
 });
 
@@ -38,6 +39,7 @@ vi.mock("@/lib/db", () => ({
   serializeBigInts: (v: unknown) =>
     JSON.parse(JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x))),
 }));
+vi.mock("@/lib/server/task-request-budget", () => ({ checkTaskRequestBudget: mocks.checkTaskRequestBudget }));
 vi.mock("@/lib/server/program", () => ({ fetchTask: mocks.fetchTask, sendVerdict: mocks.sendVerdict }));
 vi.mock("@/lib/server/verifier-health", () => ({ getVerifierHealth: mocks.health }));
 vi.mock("@/lib/server/automation-lease", () => ({
@@ -94,9 +96,17 @@ beforeEach(() => {
   mocks.health.mockResolvedValue({ canSettle: true, ok: true, level: "ok", message: "fine" });
   mocks.runVerdict.mockResolvedValue(approvedVerdict());
   mocks.acquireLease.mockResolvedValue("lease-token");
+  mocks.checkTaskRequestBudget.mockResolvedValue(null);
 });
 
 describe("before any judging", () => {
+  it("does not acquire a lease or judge a rate-limited request", async () => {
+    mocks.checkTaskRequestBudget.mockResolvedValue(Response.json({ error: "Rate limited." }, { status: 429 }));
+    expect((await call()).status).toBe(429);
+    expect(mocks.acquireLease).not.toHaveBeenCalled();
+    expect(mocks.runVerdict).not.toHaveBeenCalled();
+  });
+
   it("does not start a second verification for a leased task", async () => {
     mocks.acquireLease.mockResolvedValue(null);
     const res = await call();

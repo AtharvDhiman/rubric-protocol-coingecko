@@ -21,6 +21,8 @@ import { CATEGORIES } from "@/lib/constants";
 import { evaluateCreate, refusalStatus } from "@/lib/limits";
 import { fetchLimits } from "@/lib/server/program";
 import { PublicKey } from "@solana/web3.js";
+import { readBoundedJson } from "@/lib/server/bounded-json";
+import { checkTaskRequestBudget } from "@/lib/server/task-request-budget";
 import { coinGeckoAddressesFromClauses, clausesRequestCoinGecko } from "@/lib/coingecko-market";
 
 export const runtime = "nodejs";
@@ -46,15 +48,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: DEMO_WRITE_MESSAGE }, { status: 503 });
   }
 
-  let body: Record<string, unknown>;
-  try {
-    body = await request.json();
-  } catch {
-    return badRequest("Request body must be JSON.");
-  }
+  const body = await readBoundedJson(request, 64 * 1024);
+  if (!body.ok) return NextResponse.json({ error: "Could not read the task draft." }, { status: body.status });
 
   const { title, clauses, bountyAmount, deadline, category, creatorAddress, mint } =
-    body ?? {};
+    (body.value ?? {}) as Record<string, unknown>;
 
   if (!isValidAddress(creatorAddress)) {
     return badRequest("creatorAddress must be a valid Solana address.");
@@ -93,6 +91,9 @@ export async function POST(request: Request) {
   if (typeof bountyAmount !== "string" && typeof bountyAmount !== "number") {
     return badRequest("bountyAmount must be an integer string in base units.");
   }
+  if (!/^[0-9]{1,20}$/.test(String(bountyAmount))) {
+    return badRequest("bountyAmount must be an integer string in base units.");
+  }
   let bounty: bigint;
   try {
     bounty = BigInt(bountyAmount);
@@ -105,6 +106,9 @@ export async function POST(request: Request) {
   // Ask the chain rather than a constant, so the answer a poster gets here is the
   // answer the program will give. If the chain cannot be read we refuse rather
   // than guess a cap: a draft for a task that cannot be sealed is just clutter.
+  const limited = await checkTaskRequestBudget(request, "draft");
+  if (limited) return limited;
+
   let limits: Awaited<ReturnType<typeof fetchLimits>>;
   try {
     limits = await fetchLimits();

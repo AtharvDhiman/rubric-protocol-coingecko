@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./browser-zod";
 import { compareMarketDecimals, MARKET_FRESHNESS_MS, MARKET_METRICS } from "./market-policy";
 import { hashVerdictHex } from "./hash";
 
