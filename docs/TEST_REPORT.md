@@ -125,3 +125,7 @@ Three standalone protocol and worker fixture tests passed. The new PostgreSQL gr
 ## Signed human review and Demo fallback regression
 
 The web suite passed 1,064 tests across 62 files, with seven opt-in tests skipped. The focused review and CoinGecko suites passed 84 tests using generated reviewer keys and controlled provider responses. All 13 Prisma migrations applied to an isolated PostgreSQL 18 database. Chromium exercised the reviewer form against a local copy of the genuine held Devnet task using a generated reviewer key, isolated Postgres and read-only Devnet RPC. It submitted, retrieved and independently verified the saved HOLD receipt. The finalized Solana task still read as submitted and the local record had no settlement signature. Provider tests verify Demo provenance, rate limits and settlement separation. A genuine signed production receipt and a live Demo response require the authorized reviewer and a separately issued Demo key.
+
+## Final release security verification
+
+Production revision `e9189ad` passed its protected pre-merge checks. The isolated web suite passed 1,073 tests across 64 files, with seven opt-in judge cases skipped. The current Devnet executable passed 50 tests on Agave 4.4.1, with two short-grace-only cases skipped. Thirteen migrations and the stream role grants passed in isolated PostgreSQL 18. Local and production browser evidence and ZAP results appear in the [final release security report](FINAL_RELEASE_SECURITY_VERIFICATION.md).
