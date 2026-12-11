@@ -95,8 +95,10 @@ pub struct CreateTask<'info> {
     /// Its authority is the Task PDA, which has no private key. Only this program
     /// can move these tokens, and only through `submit_verdict` or
     /// `reclaim_expired`.
+    /// Reuse a pre-existing canonical ATA while requiring a newly initialized
+    /// Task above. Any extra token balance follows the existing surplus rules.
     #[account(
-        init,
+        init_if_needed,
         payer = creator,
         associated_token::mint = mint,
         associated_token::authority = task,

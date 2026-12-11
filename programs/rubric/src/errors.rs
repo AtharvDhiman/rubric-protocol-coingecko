@@ -126,4 +126,8 @@ pub enum RubricError {
     /// compile-time ceiling the admin cannot exceed.
     #[msg("The limit must be above zero and no more than the hard ceiling.")]
     LimitOutOfRange,
+
+    /// Approval requires the canonical payout account for the recorded worker.
+    #[msg("Create the recorded worker's token account before approving.")]
+    MissingWorkerTokenAccount,
 }

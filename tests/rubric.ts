@@ -41,7 +41,6 @@ import {
   closeAccount,
   createAccount,
   createAssociatedTokenAccount,
-  createAssociatedTokenAccountIdempotentInstruction,
   createAssociatedTokenAccountInstruction,
   createMint,
   getAccount,
@@ -1013,7 +1012,7 @@ describe("rubric", () => {
     approved: boolean,
     overrides: Partial<{
       worker: PublicKey;
-      workerTokenAccount: PublicKey;
+      workerTokenAccount: PublicKey | null;
       creator: PublicKey;
       creatorTokenAccount: PublicKey;
       feeDestination: PublicKey;
@@ -1029,7 +1028,7 @@ describe("rubric", () => {
         mint,
         escrow: escrowFor(task),
         worker: overrides.worker ?? worker.publicKey,
-        workerTokenAccount: overrides.workerTokenAccount ?? workerAta,
+        workerTokenAccount: overrides.workerTokenAccount === undefined ? workerAta : overrides.workerTokenAccount,
         creator: overrides.creator ?? creator.publicKey,
         creatorTokenAccount: overrides.creatorTokenAccount ?? creatorAta,
         feeDestination: overrides.feeDestination ?? feeDestination.publicKey,
@@ -1201,15 +1200,10 @@ describe("rubric", () => {
   });
 
   // =========================================================================
-  // KNOWN HAZARDS - characterisation tests.
-  //
-  // These assert behaviour that is UNDESIRABLE but currently true, so that the
-  // day someone fixes it the suite says so instead of staying quietly green.
-  // If one of these starts failing because a hazard was removed, delete the test
-  // and update docs/security-review.md in the same change. Do not "fix the test".
+  // Escrow and recipient-account liveness.
   // =========================================================================
 
-  it("30. KNOWN HAZARD (R-08): a pre-created escrow account blocks create_task for that id", async () => {
+  it("30. reuses a pre-created canonical escrow without allowing the task to be reinitialized", async () => {
     const taskId = newTaskId();
     const task = taskPda(creator.publicKey, taskId);
     const escrow = escrowFor(task);
@@ -1235,9 +1229,9 @@ describe("rubric", () => {
       "the attacker locked exactly one token-account rent"
     );
 
+    await mintTo(connection, admin, mint, escrow, admin, ONE_USDC);
     const before = await balanceOf(creatorAta);
-    await expectFailure(
-      program.methods
+    const create = () => program.methods
         .createTask(
           taskId,
           RUBRIC_HASH,
@@ -1256,15 +1250,18 @@ describe("rubric", () => {
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           systemProgram: SystemProgram.programId,
         })
-        .signers([creator])
-        .rpc()
-    );
-
-    assert.isNull(await connection.getAccountInfo(task), "no task exists");
-    assert.equal(await balanceOf(creatorAta), before, "creator funds untouched");
+        .signers([creator]);
+    await create().rpc();
+    assert.equal(await balanceOf(creatorAta), before - 10 * ONE_USDC, "exact bounty funded");
+    assert.equal(await balanceOf(escrow), 11 * ONE_USDC, "existing tokens remain surplus");
+    await expectFailure(create().rpc());
+    assert.equal(await balanceOf(escrow), 11 * ONE_USDC, "replay moves no money");
+    await submitWork(task);
+    await verdictCallWith(task, false).rpc();
+    assert.equal(await balanceOf(creatorAta), before + ONE_USDC, "refund includes the surplus");
   });
 
-  it("31. KNOWN HAZARD (R-04): a worker who closes their own USDC account blocks even a REJECTION; the verifier's workaround pays rent the worker then recovers", async () => {
+  it("31. refunds without a worker ATA and requires it for approval", async () => {
     const poster = Keypair.generate();
     const griefer = Keypair.generate();
     await Promise.all([airdrop(poster.publicKey), airdrop(griefer.publicKey)]);
@@ -1310,51 +1307,23 @@ describe("rubric", () => {
     // The worker claims the task, then closes their own (empty) account.
     await closeAccount(connection, griefer, grieferAta, griefer.publicKey, griefer);
 
-    const rejection = () =>
-      verdictCallWith(task, false, {
+    const ruling = (approved: boolean) =>
+      verdictCallWith(task, approved, {
         worker: griefer.publicKey,
-        workerTokenAccount: grieferAta,
+        workerTokenAccount: null,
         creator: poster.publicKey,
         creatorTokenAccount: posterAta,
       });
 
-    // 1. As the program stands, even a REJECTION reverts - and a rejection never
-    //    touches the worker's account at all.
-    await expectError(rejection().rpc(), "AccountNotInitialized");
+    await expectError(ruling(true).rpc(), "MissingWorkerTokenAccount");
     assert.deepEqual(
       Object.keys((await program.account.task.fetch(task)).state),
       ["submitted"]
     );
 
-    // 2. What web/lib/server/program.ts does about it: recreate the account in
-    //    the SAME transaction, paid for by the verifier.
-    const rent = await connection.getMinimumBalanceForRentExemption(165);
-    const verifierBefore = await connection.getBalance(verifier.publicKey);
-    await rejection()
-      .preInstructions([
-        createAssociatedTokenAccountIdempotentInstruction(
-          verifier.publicKey,
-          grieferAta,
-          griefer.publicKey,
-          mint
-        ),
-      ])
-      .rpc();
-    const verifierSpent =
-      verifierBefore - (await connection.getBalance(verifier.publicKey));
+    await ruling(false).rpc();
     assert.equal(await balanceOf(posterAta), 100 * ONE_USDC, "poster refunded");
-    assert.isAtLeast(verifierSpent, rent, "the verifier paid the rent");
-
-    // 3. The worker closes the recreated account again and keeps the rent.
-    const grieferBefore = await connection.getBalance(griefer.publicKey);
-    await closeAccount(connection, griefer, grieferAta, griefer.publicKey, griefer);
-    const grieferGained =
-      (await connection.getBalance(griefer.publicKey)) - grieferBefore;
-    assert.isAtLeast(
-      grieferGained,
-      rent - 10_000,
-      "the worker recovered the rent, less one transaction fee"
-    );
+    assert.isNull(await connection.getAccountInfo(grieferAta), "no worker account rent was spent");
   });
 
   // =========================================================================

@@ -33,7 +33,7 @@ short-grace = []
 # Anchor 1.1.2 (released 2026-06-26) is the current stable line. 2.0.0-rc.1
 # exists but is a pre-release - do not move to it without re-reading the
 # changelog, since 1.0 already broke CpiContext and the TS package name.
-anchor-lang = "1.1.2"
+anchor-lang = { version = "1.1.2", features = ["init-if-needed"] }
 # Default features already include `token`, `token_2022` and `associated_token`.
 anchor-spl = "1.1.2"
 

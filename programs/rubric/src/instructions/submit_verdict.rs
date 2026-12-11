@@ -99,9 +99,9 @@ pub struct SubmitVerdict<'info> {
 
     /// Where an approved payout goes.
     ///
-    /// Derived as the canonical ATA for (worker, mint). `submit_work` already
-    /// required this account to exist, so an approval cannot fail here and strand
-    /// the task in `Submitted`.
+    /// Derived as the canonical ATA for (worker, mint). A worker can close an
+    /// empty ATA after submitting. An approval requires the ATA; a refund can
+    /// omit it so that a rejection never depends on the worker's account.
     ///
     /// `dup` is required because Anchor 1.0 rejects two mutable `Account` fields
     /// that resolve to the same address. That collision is legitimate here: a
@@ -115,7 +115,7 @@ pub struct SubmitVerdict<'info> {
         associated_token::mint = mint,
         associated_token::authority = worker,
     )]
-    pub worker_token_account: Box<Account<'info, TokenAccount>>,
+    pub worker_token_account: Option<Box<Account<'info, TokenAccount>>>,
 
     /// CHECK: The authority the creator's token account is derived from, pinned
     /// to `task.creator` by the `has_one = creator` constraint on the task
@@ -226,6 +226,11 @@ pub fn submit_verdict_handler(
     ]];
 
     if approved {
+        let worker_ata = ctx
+            .accounts
+            .worker_token_account
+            .as_ref()
+            .ok_or(RubricError::MissingWorkerTokenAccount)?;
         // ---- Fee, computed with checked arithmetic -------------------------
         // Multiply first, then divide. Doing it the other way
         // (bounty / 10_000 * fee_bps) truncates to zero for any bounty under
@@ -249,7 +254,7 @@ pub fn submit_verdict_handler(
                 TransferChecked {
                     from: ctx.accounts.escrow.to_account_info(),
                     mint: ctx.accounts.mint.to_account_info(),
-                    to: ctx.accounts.worker_token_account.to_account_info(),
+                    to: worker_ata.to_account_info(),
                     authority: ctx.accounts.task.to_account_info(),
                 },
                 signer_seeds,
