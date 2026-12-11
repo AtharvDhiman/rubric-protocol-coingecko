@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { inspectDatabaseAccess } from "./inspect-db-access.mjs";
 
 const directUrl = process.env.DATABASE_URL_UNPOOLED;
 if (process.env.VERCEL_ENV === "production" && directUrl) {
@@ -8,4 +9,8 @@ if (process.env.VERCEL_ENV === "production" && directUrl) {
     stdio: "inherit",
   });
   if (result.error || result.status !== 0) process.exit(result.status ?? 1);
+}
+
+if (process.env.VERCEL_ENV === "production") {
+  console.log("[db-access-audit]", JSON.stringify(await inspectDatabaseAccess()));
 }

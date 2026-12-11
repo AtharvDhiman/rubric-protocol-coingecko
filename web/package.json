@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/migrate-production.mjs && next build",
+    "build": "node scripts/migrate-production.mjs && next build && node scripts/check-bigint-bundle.mjs",
     "postinstall": "prisma generate",
     "start": "next start",
     "lint": "eslint",

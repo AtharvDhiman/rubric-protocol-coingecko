@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { AppearMotion } from "@/components/AppearMotion";
 import { ShaderField } from "@/components/rig/ShaderField";
 import { Archivo, Martian_Mono } from "next/font/google";
@@ -109,9 +110,10 @@ const STRIP_EXTENSION_ATTRS = `
 })();
 `;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     // suppressHydrationWarning is here for one specific reason: browser
     // extensions (Bitdefender's `bis_skin_checked`, and others that stamp a
@@ -148,7 +150,7 @@ export default function RootLayout({
         {/* First child of <body> so it runs during HTML parsing, before React's
             bundle executes and hydrates. Dev only - see the constant above. */}
         {process.env.NODE_ENV === "development" && (
-          <script dangerouslySetInnerHTML={{ __html: STRIP_EXTENSION_ATTRS }} />
+          <script nonce={nonce} dangerouslySetInnerHTML={{ __html: STRIP_EXTENSION_ATTRS }} />
         )}
         {children}
       </body>
