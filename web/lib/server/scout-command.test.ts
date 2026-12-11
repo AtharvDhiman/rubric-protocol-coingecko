@@ -59,6 +59,18 @@ it("accepts a signed run for the same wallet and rejects its nonce replay", asyn
   expect(mocks.run).toHaveBeenCalledExactlyOnceWith(wallet, true);
 });
 
+it("queries private watchlists and inboxes for the signer only", async () => {
+  const differentWallet = Keypair.generate().publicKey.toBase58();
+  const signedRead = build({ action: "read" });
+  expect((await call({ ...signedRead, wallet: differentWallet })).status).toBe(401);
+  expect(mocks.agent).not.toHaveBeenCalled();
+  expect(mocks.notifications).not.toHaveBeenCalled();
+
+  expect((await call(signedRead)).status).toBe(200);
+  expect(mocks.agent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ where: { id: wallet } }));
+  expect(mocks.notifications).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ where: { wallet } }));
+});
+
 it("acknowledges an inbox item only for the wallet authenticated by the signature", async () => {
   const notificationId = "c12345678901234567890";
   expect((await call(build({ action: "acknowledge", notificationId }))).status).toBe(200);
