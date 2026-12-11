@@ -71,7 +71,10 @@ it("builds a labeled pool chart with Demo and keeps unsupported holder data unav
   }));
   vi.stubGlobal("fetch", send);
   await expect(readTokenEvidence(address, { address, side: "quote" })).resolves.toMatchObject({
-    history: { sourcePlan: "demo", poolAddress: address, days: [{ timestamp: yesterday, closeUsd: 2 }] },
+    history: {
+      sourcePlan: "demo", poolAddress: address, days: [{ timestamp: yesterday, closeUsd: 2 }],
+      endpoint: expect.stringMatching(/^https:\/\/api\.coingecko\.com\/api\/v3\/onchain\/networks\/solana\/pools\//),
+    },
     holders: null,
   });
   expect(send).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("/ohlcv/day?limit=30&currency=usd&before_timestamp="),

@@ -12,7 +12,7 @@ async function researchAttributes(url: string, kind: "ohlcv" | "holders" | "pool
     const payload = response.data as { data?: { attributes?: Record<string, unknown> } };
     const result = payload?.data?.attributes;
     return result && typeof result === "object" && !Array.isArray(result)
-      ? { attributes: result, sourcePlan: response.sourcePlan }
+      ? { attributes: result, sourcePlan: response.sourcePlan, endpoint: response.endpoint }
       : null;
   } catch {
     return null;
@@ -87,7 +87,7 @@ export async function readTokenEvidence(mint: string, fallback?: { address: stri
     history: days.length > 0 ? { days, sourceUrl: poolHistory && fallback ?
       "https://www.geckoterminal.com/solana/pools/" + fallback.address : tokenPage,
       poolAddress: poolHistory && fallback ? fallback.address : undefined,
-      sourcePlan: (poolHistory ?? history)?.sourcePlan } : null,
+      sourcePlan: (poolHistory ?? history)?.sourcePlan, endpoint: (poolHistory ?? history)?.endpoint } : null,
     holders: entries.length > 0 && sharePercent <= 100.01 ? {
       entries,
       sharePercent,
