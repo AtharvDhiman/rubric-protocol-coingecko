@@ -94,3 +94,18 @@ The [submission-readiness audit](SUBMISSION_READINESS_AUDIT.md) records the inde
 ## Final remediation verification
 
 The [final audit](FINAL_HACKATHON_AUDIT.md) records the current Linux CI, desktop and mobile tests, rechecked Devnet receipts, production latency sample, application cache sample, isolated PostgreSQL retention validation and local Anchor liveness tests.
+## Competitive release on 11 December 2026
+
+| Check | Outcome |
+| --- | --- |
+| Baseline and final web | Baseline 1,007 passed with seven opt-in skips. Final 1,032 passed across 58 files with seven opt-in live judge tests skipped. |
+| Build and validation | ESLint with zero warnings, TypeScript, Prisma validation, Next production build and clean Linux dependency install passed. The release CI passed. |
+| Database | Applied 12 migrations in isolated PostgreSQL 18. Verified the scheduler evidence fields and index, including historical null counts. |
+| Solana | New isolated Agave 3.1.10 validator run passed all 51 short-grace tests. The shared Devnet deployment was not modified. Official Devnet RPC rechecked the original payout and refund against the matching app evidence digests. |
+| Desktop and mobile | Chrome passed the wallet-free workflow, motion preference, decision branches, research export hash, signed-rule draft link, and no horizontal overflow. The guided demo passed 30 automated axe rules on each viewport with no reported violations. Color contrast remained a manual check. |
+| Optional adapters | The Cloudflare clock and two WebSocket protocol fixtures passed. Telegram's opt-in private-chat, retry, uncertain result, and duplicate-suppression tests used controlled fixtures. Demo CoinGecko fallback was tested with controlled responses. |
+| Production | Vercel success for application revision 809910c. The alias returned the new clock and risk intelligence content. Real signed watchlist evidence and the two finalized receipts are detailed in the re-audit. |
+
+[Competitive re-audit](ULTIMATE_HACKATHON_AUDIT.md) · [Vercel](https://vercel.com/ayushdhiman9997-8957s-projects/rubric-protocol-coingecko/8JXoAEfgwfLminJRr2Nf4cW2UrWg) · [CI](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48778790165)
+
+Production Chrome tested actual risk methodology and download at 1,440 and 390 pixels. The desktop lookup returned fresh REST and the mobile lookup returned cached REST for the same 12:05:22 UTC observation. Both export hashes recomputed. The end-to-end smoke took 7.50 seconds on desktop and 3.10 seconds on mobile, including navigation, research, verification and download; these are individual workflow observations. The latest Vercel clock entry took 0.9 seconds for its one due job. Repeated clock dispatch throughput, retry rates and continuous stream uptime are unmeasured.

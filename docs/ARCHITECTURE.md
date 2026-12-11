@@ -49,3 +49,6 @@ flowchart TD
 ```
 
 The signed monitoring workflow stores and alerts on market data. Settlement has a separate financial authority and requires a funded, sealed task.
+## Competitive release boundaries
+
+The public and private monitoring jobs retain their existing queue. Signed rule commands share each wallet's execution lease. A rule can be expired or archived while keeping observation and alert history. The GitHub and optional independent clock credentials can dispatch only Scout. A separately run WebSocket process writes market observations and a liveness record to scoped tables. The Telegram adapter reads authorized inbox records and persists delivery attempts. The fallback research provider is read-only; a missing required Pro settlement observation remains a HOLD. [Worker](MARKET_STREAM_WORKER.md) · [Telegram](TELEGRAM_NOTIFICATIONS.md) · [Authority model](TRUST_MODEL.md)

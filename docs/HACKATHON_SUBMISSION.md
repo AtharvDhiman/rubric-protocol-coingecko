@@ -12,7 +12,7 @@ Rubric helps Solana teams screen emerging tokens and settle funded work under cr
 
 The pre-existing product implemented the generic Solana escrow, sealed human-readable rubrics and verifier-controlled settlement. The December work added attributable CoinGecko research, holder and historical data, independent market reviews, scheduled recovery, durable discovery and deterministic market evidence. The [commit history](https://github.com/AtharvDhiman/rubric-protocol-coingecko/commits/main/) records the build sequence.
 
-Submission requires a publicly viewable video up to three minutes. The [shot list and transcript](DEMO_VIDEO_SCRIPT.md) cover the current build. The public video URL requires owner approval before it can be included with the repository and app. Official eligibility, judging and requirements are on the [track listing](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data).
+Submission requires a publicly viewable video up to three minutes. **Public video URL** awaits owner approval. The latest private export is 2:04 with revised narration and captions. The [shot list and transcript](DEMO_VIDEO_SCRIPT.md) describe the product flow. Official eligibility, judging and requirements are on the [track listing](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data).
 
 The listing deadline is 15 December 2026 at 23:59:59 UTC, which is 16 December at 05:29:59 IST. The organizer lists results for 22 December.
 
@@ -20,7 +20,7 @@ The listing deadline is 15 December 2026 at 23:59:59 UTC, which is 16 December a
 
 | Dimension | Assessment |
 | --- | --- |
-| Agent autonomy | Signed GitHub dispatch targets 15 minutes with Vercel Hobby fallback. The public discovery agent is due every two hours. The application records trigger source and job outcomes. |
+| Agent autonomy | The daily Vercel clock completed an actual due public run. Signed GitHub dispatch is configured for 15-minute windows, and repeated unattended evidence is pending. |
 | CoinGecko utilization | New and trending pools, token detail, holders, OHLCV and pool trades feed distinct decisions. |
 | Solana integration | Real signed escrow, independent mint-authority reads, finalized payout and refund, and verified on-chain digests. |
 | Innovation and usefulness | Connects a discovery report to an inspectable acceptance condition that a team can seal with funded work. |
@@ -39,4 +39,5 @@ The generic escrow program, general-purpose verifier and original Rubric applica
 | Real market verification, automation and replay | `367eb6a`, `823859b`, `20d581c`, `165291f`, `5928391`, `a5dde18`, `cac8923`, `153c80e`, `92d8893`, `afa997d` |
 | Signed clock dispatch, guided workflows and follow-up hardening | `467eb0f`, `6d5aea8`, `2bb17fb`, `23a0aa8`, `9557d2a`, `f74ff91`, `7e79725`, `a038efd` |
 
-The [final audit](FINAL_HACKATHON_AUDIT.md) records the latest score, private video verification and final acceptance evidence.
+The [competitive re-audit](ULTIMATE_HACKATHON_AUDIT.md) gives the current 8.9/10 assessment and traces each verified result. [Full upgrade tracker](FINAL_COMPETITIVE_UPGRADE_TRACKER.md)
+The competitive follow-up shipped in 3aac575, b5fd4da, 0d045fc, 24ace31 and 809910c. It added scheduler evidence, monitoring controls, risk research, optional workers and signed reviewer attestations. [Eligible December history](https://github.com/AtharvDhiman/rubric-protocol-coingecko/commits/main/)

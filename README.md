@@ -174,9 +174,11 @@ If CoinGecko cannot return the requested snapshot, the attempt stops before call
 
 ### Live token research
 
-![Live WOJAK and SOL comparison, with daily prices and holder concentration](docs/screenshots/long-tail-research.jpg)
+Start with the [wallet-free judge demo](https://rubric-protocol-coingecko.vercel.app/demo). Monitor a mint with one of eight signed templates and inspect the source evidence, saved threshold, expiry, and alert history. The [scheduler panel](https://rubric-protocol-coingecko.vercel.app/agents#scheduler-provenance) records a genuine completed Vercel fallback job. GitHub clock evidence is pending.
 
-![Live Market Scout leaderboard with CoinGecko observations and an expanded risk breakdown](docs/screenshots/long-tail-market-scout.jpg)
+![Live CoinGecko research showing risk indicators and measured coverage](docs/screenshots/long-tail-risk-intelligence.jpg)
+
+![Production Scout scheduler history with a successful Vercel fallback job](docs/screenshots/long-tail-clock-proof.jpg)
 
 ![Wallet-free guided demo on mobile](docs/screenshots/long-tail-guided-demo-dec11.jpg)
 
@@ -207,11 +209,11 @@ Use **Try a long-tail token vs SOL** in `/research` to pull two live reports. Sc
 
 Token Research at `/research` compares up to five Solana mints using CoinGecko's Onchain API. It includes a custom reserve threshold, per-pool sources, browser-saved watchlists with on-demand refresh, and a copyable report. From a token result, open an editable market-backed escrow draft with the selected mint and evidence clause prefilled.
 
-**Built for Long Tail, 9–11 December 2026.** The existing Rubric escrow gained a separate CoinGecko research and monitoring agent, attributable market evidence, signed watchlists, an inbox and deterministic policy checks for escrow. See the submission brief for the exact eligible commits. The guided demo includes a linked pipeline, a decision flowchart and real evidence captures. [Eligibility and commits](docs/HACKATHON_SUBMISSION.md) · [Final audit](docs/FINAL_HACKATHON_AUDIT.md) · [Onchain token data](https://docs.coingecko.com/reference/token-data-contract-address)
+**Built for Long Tail, 9–11 December 2026.** The existing Rubric escrow gained a separate CoinGecko research and monitoring agent, attributable market evidence, signed watchlists, an inbox and deterministic policy checks for escrow. See the submission brief for the exact eligible commits. The guided demo includes a linked pipeline, a decision flowchart and real evidence captures. [Eligibility and commits](docs/HACKATHON_SUBMISSION.md) · [Competitive re-audit](docs/ULTIMATE_HACKATHON_AUDIT.md) · [Onchain token data](https://docs.coingecko.com/reference/token-data-contract-address)
 
 ### How CoinGecko API is used
 
-Token snapshots supply prices, market cap, trading volume and pool reserves. The token OHLCV endpoint supplies daily closes, and the top holders endpoint supplies the reported shares of supply. Source links appear in each report. CoinGecko credentials are read on the server.
+Token snapshots supply prices, market cap, trading volume and pool reserves. The token OHLCV endpoint supplies daily closes, and the top holders endpoint supplies the reported shares of supply. Source links appear in each report. CoinGecko credentials are read on the server. Reports identify fresh and cached REST observations. Source-linked risk evidence covers price dispersion, measured reserve concentration, volume, and repeated trade sizes. [CoinGecko integration](docs/COINGECKO_INTEGRATION.md)
 
 ### How Solana is used
 

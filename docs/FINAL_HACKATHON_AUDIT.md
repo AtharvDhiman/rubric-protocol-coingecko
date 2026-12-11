@@ -2,6 +2,8 @@
 
 11 December 2026 · Long Tail AI Agents with CoinGecko Data
 
+This records the earlier 8.5/10 assessment. The [competitive re-audit](ULTIMATE_HACKATHON_AUDIT.md) supersedes it for current application status and scoring.
+
 **Verified application release** `a038efd` on Vercel. The separate Solana liveness patch `2bb17fb` passed local validator testing. The shared Devnet program has not been upgraded. This engineering assessment applies the five organizer criteria with equal weights and uses the previous independent score as the baseline. [Live demo](https://rubric-protocol-coingecko.vercel.app/demo) · [Production deployment](https://vercel.com/ayushdhiman9997-8957s-projects/rubric-protocol-coingecko/DNUHPSQ2Ljkd6ePZbocGA28esMEs) · [Linux CI](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48731585172) · [Official judging and submission rules](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data)
 
 ## Judging assessment

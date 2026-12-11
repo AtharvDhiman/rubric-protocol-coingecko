@@ -1,5 +1,7 @@
 # Implementation status
 
+See the [competitive upgrade tracker](FINAL_COMPETITIVE_UPGRADE_TRACKER.md) for the current release and open requirements. The tables below record earlier milestones.
+
 | Feature | Status | Implementation and verification | Scope or limitation |
 | --- | --- | --- | --- |
 | Solana Devnet escrow and original receipts | Already Implemented | The existing Anchor deployment accepted new payout and refund verdicts. The public log retains the historical proofs. | Settlement uses the configured verifier trust model. |
@@ -39,3 +41,6 @@ The 952-test baseline was green. The seven existing optional live-judge tests re
 ## Final remediation
 
 The [final tracker](FINAL_REMEDIATION_TRACKER.md) and [final audit](FINAL_HACKATHON_AUDIT.md) record the current application acceptance, live Devnet receipt evidence and outside approval requirements. This release adds wallet-reviewed templates, multi-pool coverage, authenticated clock dispatch, retention and a single-page judge walkthrough.
+## Competitive release
+
+Production now exposes authenticated clock provenance, a genuine completed Vercel schedule entry, signed watchlist expiry and archival, explainable risk indicators, and independent signature evidence for future human rulings. Telegram and the persistent stream worker are implemented with controlled tests. Their live operation is still pending. GitHub clock events, a live human review, and independent usability feedback remain unverified. [Evidence and score](ULTIMATE_HACKATHON_AUDIT.md)
