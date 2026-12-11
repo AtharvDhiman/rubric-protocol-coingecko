@@ -4,6 +4,7 @@ import { z } from "zod/v4";
 import { prisma } from "@/lib/db";
 import { defaultScoutSettings, rankPool, riskAssessment } from "@/lib/market-scout";
 import { exactMarketDecimal } from "@/lib/market-policy";
+import { monitoringLink, scoutTemplates } from "@/lib/scout-templates";
 import { PUBLIC_SCOUT } from "./market-orchestrator";
 import { discoverMarketPools, isSolanaAddress, observeWatchedMint } from "./market-pools";
 
@@ -75,6 +76,7 @@ export async function answerMarketQuestion(question: string, allowModel: boolean
       if (!unique.has(pool.mint) && ((pool.liquidity ?? -1) >= (plan.minimumUsd ?? 0))) unique.set(pool.mint, pool);
     }
     return { ...base, text: `CoinGecko ${source === "new" ? "new" : "trending"} Solana pools${plan.minimumUsd ? ` with reserve at least $${plan.minimumUsd}` : ""}.`,
+      href: monitoringLink("emerging", { minimumUsd: plan.minimumUsd ?? 0 }), linkLabel: "Review these filters as a watchlist draft",
       rows: [...unique.values()].slice(0, 6).map(pool => ({ pool, risk: riskAssessment(pool, defaultScoutSettings), alerts: [], ranking: rankPool(pool), match: true })) };
   }
   if ((tool === "compare" || tool === "research") && plan.addresses.length >= (tool === "compare" ? 2 : 1)) {
@@ -92,7 +94,15 @@ export async function answerMarketQuestion(question: string, allowModel: boolean
     const params = new URLSearchParams({ marketMint: plan.addresses[0], minVolume: threshold });
     return { ...base, text: "Review the exact 24-hour volume threshold in an unsigned escrow draft.", href: `/create?${params}` };
   }
-  if (tool === "monitor") return { ...base, text: "Save a wallet-signed watchlist on the Market Scout page to enable scheduled observations and in-app alerts.", href: "/agents#monitoring-controls" };
+  if (tool === "monitor") {
+    const focus = /\b(?:holder|concentration)\b/i.test(question) ? "holders"
+      : /\b(?:liquidity|reserve)\b/i.test(question) && plan.addresses.length ? "liquidity"
+      : /\bvolume\b/i.test(question) && plan.addresses.length ? "volume"
+      : /\brisk\b/i.test(question) && plan.addresses.length ? "risk"
+      : /\b(?:work|escrow|verification)\b/i.test(question) && plan.addresses.length ? "verification" : "emerging";
+    return { ...base, text: `${scoutTemplates[focus].description} Review the draft before signing to enable in-app alerts.`,
+      href: monitoringLink(focus, { mint: plan.addresses[0], minimumUsd: plan.minimumUsd ?? undefined }), linkLabel: "Review unsigned monitoring draft" };
+  }
   if (tool === "verdict" && plan.taskId) {
     const task = await prisma.task.findFirst({ where: { id: plan.taskId, state: { in: ["SETTLED", "REFUNDED", "HELD"] } }, select: { state: true, heldReason: true, verdictJson: true } });
     if (task) {

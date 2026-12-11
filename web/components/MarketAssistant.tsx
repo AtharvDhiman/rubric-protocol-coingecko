@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { ScoutEvidence, type ScoutEvidenceRow } from "./ScoutEvidence";
 
-type Answer = { text: string; tool: string; router: string; href?: string; rows?: ScoutEvidenceRow[] };
-const prompts = ["Find newly launched Solana tokens with liquidity above $50,000", "Compare SOL and WOJAK", "Show agent actions today"];
+type Answer = { text: string; tool: string; router: string; href?: string; linkLabel?: string; rows?: ScoutEvidenceRow[] };
+const prompts = ["Find newly launched Solana tokens with liquidity above $50,000", "Monitor WOJAK liquidity", "Compare SOL and WOJAK"];
 
 export function MarketAssistant() {
   const [question, setQuestion] = useState("");
@@ -39,7 +39,7 @@ export function MarketAssistant() {
     <div aria-live="polite">{history.map(({ question: asked, answer }, index) => <article className="app-card" key={`${asked}:${index}`}>
       <h3>{asked}</h3><p>{answer.text}</p><p className="label">{answer.tool} · {answer.router}</p>
       {answer.rows && <ScoutEvidence items={answer.rows} />}
-      {answer.href && <a href={answer.href}>Open in Rubric</a>}
+      {answer.href && <a href={answer.href}>{answer.linkLabel ?? "Open in Rubric"}</a>}
     </article>)}</div>
   </section>;
 }

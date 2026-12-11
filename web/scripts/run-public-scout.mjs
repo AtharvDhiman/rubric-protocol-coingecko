@@ -13,7 +13,8 @@ const signer = Keypair.fromSecretKey(bytes);
 const wallet = signer.publicKey.toBase58();
 const nonce = randomUUID();
 const issuedAt = new Date().toISOString();
-const command = { action: "run_public" };
+const checkProvider = process.argv.includes("--check-provider");
+const command = { action: checkProvider ? "check_provider" : "run_public" };
 const signature = bs58.encode(ed25519.sign(scoutCommandMessage(wallet, nonce, issuedAt, app.origin, command), bytes.slice(0, 32)));
 const result = await fetch(new URL("/api/scout/command", app), {
   method: "POST",
@@ -23,4 +24,4 @@ const result = await fetch(new URL("/api/scout/command", app), {
 });
 const response = await result.json();
 console.log(JSON.stringify({ status: result.status, ...response }, null, 2));
-if (!result.ok || response.run?.status !== "succeeded") process.exitCode = 1;
+if (!result.ok || (!checkProvider && response.run?.status !== "succeeded")) process.exitCode = 1;

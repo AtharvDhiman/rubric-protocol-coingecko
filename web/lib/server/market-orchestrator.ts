@@ -50,9 +50,10 @@ function previousPool(prior: unknown) {
 
 async function collect(agent: MarketAgent) {
   const settings = scoutSettingsSchema.parse(agent.settings);
+  const includeDiscovery = !settings.monitoringFocus || settings.monitoringFocus === "emerging";
   const [newPools, trendingPools, ...watchResults] = await Promise.allSettled([
-    discoverMarketPools("new"),
-    discoverMarketPools("trending"),
+    includeDiscovery ? discoverMarketPools("new") : Promise.resolve([]),
+    includeDiscovery ? discoverMarketPools("trending") : Promise.resolve([]),
     ...agent.watchlist.slice(0, WATCHLIST_LIMIT).map(observeWatchedMint),
   ]);
   const watched = watchResults.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
@@ -89,13 +90,19 @@ async function collect(agent: MarketAgent) {
     const previous = previousPool(prior?.evidence);
     const alerts: string[] = [];
     const match = matchesScout(pool, settings);
-    if (match && !previous) alerts.push("New matching token");
-    if (pool.liquidity !== null && pool.liquidity < 25_000) alerts.push("Thin reported pool liquidity");
-    if (pool.change24h !== null && Math.abs(pool.change24h) >= settings.priceMovePct) alerts.push("Significant 24h price movement");
-    if (previous?.pool === pool.pool && previous.liquidity && pool.liquidity !== null &&
+    const focus = settings.monitoringFocus;
+    if ((!focus || focus === "emerging") && match && !previous) alerts.push("New matching token");
+    if ((!focus || focus === "liquidity") && pool.liquidity !== null && pool.liquidity < 25_000) alerts.push("Thin reported pool liquidity");
+    if (!focus && pool.change24h !== null && Math.abs(pool.change24h) >= settings.priceMovePct) alerts.push("Significant 24h price movement");
+    if ((!focus || focus === "liquidity") && previous?.pool === pool.pool && previous.liquidity && pool.liquidity !== null &&
       100 * (1 - pool.liquidity / previous.liquidity) >= settings.liquidityDropPct) alerts.push("Reserve fell since prior run");
-    if (previous?.pool === pool.pool && previous.volume && pool.volume !== null && pool.volume >= previous.volume * 2) alerts.push("24h volume doubled since prior run");
-    if (prior?.risk != null && risk.score != null && Math.abs(prior.risk - risk.score) >= 15) alerts.push("Risk score changed by at least 15 points");
+    if ((!focus || focus === "volume" || focus === "verification") && previous?.pool === pool.pool && previous.volume &&
+      pool.volume !== null && pool.volume >= previous.volume * 2) alerts.push("24h volume doubled since prior run");
+    if (focus === "holders" && pool.topHolderShare !== null && pool.topHolderShare >= 50) alerts.push("Reported top holders account for at least 50% of supply");
+    if ((!focus || focus === "risk") && prior?.risk != null && risk.score != null && previous && previous.pool === pool.pool &&
+        (previous.topHolderShare === null) === (pool.topHolderShare === null) &&
+        (previous.mintAuthority === null) === (pool.mintAuthority === null) &&
+        Math.abs(prior.risk - risk.score) >= 15) alerts.push("Risk score changed by at least 15 points");
     results.push({ pool, risk, alerts, ranking: rankPool(pool), match });
   }
   const sourceFailures = [newPools, trendingPools, ...watchResults].filter(result => result.status === "rejected").length;
@@ -124,8 +131,10 @@ export async function runMarketScout(agentId: string, manual = false) {
       create: { agentId, slot, status: "queued" },
     });
     if (!unfinished && work.status !== "queued") return { status: work.status, id: work.id };
+    const cadence = (agent.intervalMinutes ?? agent.intervalDays * 1_440) * 60_000;
+    const elapsed = Math.max(0, now.getTime() - agent.nextRunAt.getTime());
     const advance = new Date(Math.max(now.getTime(), agent.nextRunAt.getTime()) +
-      (agent.intervalMinutes ?? agent.intervalDays * 1_440) * 60_000);
+      (agent.intervalMinutes ? cadence - elapsed % cadence : cadence));
     // Scheduled jobs align to the Vercel window rather than drifting with each invocation.
     if (!agent.intervalMinutes) advance.setUTCHours(7, 0, 0, 0);
     if (work.attempts >= MAX_ATTEMPTS) {

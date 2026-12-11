@@ -3,27 +3,31 @@
 import { useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import bs58 from "bs58";
-import { defaultScoutSettings, scoutConfigSchema, scoutSourceFailures, type ScoutSettings } from "@/lib/market-scout";
+import { defaultScoutSettings, MONITORING_FOCUSES, scoutConfigSchema, scoutSourceFailures, type MonitoringFocus, type ScoutSettings } from "@/lib/market-scout";
 import { scoutCommandMessage, type ScoutCommand } from "@/lib/scout-command";
+import { monitoringLink, monitoringSettings, scoutTemplates } from "@/lib/scout-templates";
 
-type Agent = { paused: boolean; watchlist: string[]; intervalDays: number; notificationsEnabled?: boolean; settings: ScoutSettings; lastRunAt?: string; nextRunAt?: string;
+type Agent = { paused: boolean; watchlist: string[]; intervalDays: number; intervalMinutes?: number | null; notificationsEnabled?: boolean; settings: ScoutSettings; lastRunAt?: string; nextRunAt?: string;
   runs?: { id: string; status: string; startedAt: string; errorCode: string | null; report?: unknown; snapshots: { mint: string; alerts: string[] }[] }[] };
+type WatchlistDraft = { focus?: MonitoringFocus; mint?: string; minimumUsd?: number };
 
-export function ScoutControls() {
+export function ScoutControls({ draft }: { draft: WatchlistDraft }) {
   const { publicKey } = useWallet();
-  return <ScoutControlForm key={publicKey?.toBase58() ?? "disconnected"} />;
+  const key = `${publicKey?.toBase58() ?? "disconnected"}:${draft.focus ?? ""}:${draft.mint ?? ""}:${draft.minimumUsd ?? ""}`;
+  return <ScoutControlForm key={key} draft={draft} />;
 }
 
 type Notification = { id: string; message: string; taskId: string | null; createdAt: string; readAt: string | null };
 
-function ScoutControlForm() {
+function ScoutControlForm({ draft }: { draft: WatchlistDraft }) {
   const { publicKey, signMessage } = useWallet();
-  const [watch, setWatch] = useState("");
-  const [interval, setIntervalDays] = useState(1);
+  const initialTemplate = draft.focus ? scoutTemplates[draft.focus] : null;
+  const [watch, setWatch] = useState(draft.mint ?? "");
+  const [interval, setInterval] = useState(initialTemplate?.intervalMinutes ?? 1440);
   const [paused, setPaused] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [settings, setSettings] = useState(JSON.stringify(defaultScoutSettings, null, 2));
+  const [settings, setSettings] = useState(JSON.stringify(draft.focus ? monitoringSettings(draft.focus, draft.minimumUsd) : defaultScoutSettings, null, 2));
   const [agent, setAgent] = useState<Agent | null>(null);
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
@@ -59,7 +63,7 @@ function ScoutControlForm() {
       }
       setAgent(result.agent);
       setWatch(result.agent.watchlist.join("\n"));
-      setIntervalDays(result.agent.intervalDays);
+      setInterval(result.agent.intervalMinutes ?? result.agent.intervalDays * 1440);
       setPaused(result.agent.paused);
       setNotificationsEnabled(result.agent.notificationsEnabled ?? true);
       setSettings(JSON.stringify(result.agent.settings, null, 2));
@@ -73,25 +77,39 @@ function ScoutControlForm() {
 
   function save() {
     try {
+      if (interval > 1440 && interval % 1440 !== 0) throw new Error("Invalid day interval");
       const config = scoutConfigSchema.parse({
-        watchlist: watch.split(/[\s,]+/).filter(Boolean), intervalDays: interval, paused,
+        watchlist: watch.split(/[\s,]+/).filter(Boolean), intervalDays: Math.ceil(interval / 1440),
+        intervalMinutes: interval < 1440 ? interval : null, paused,
         settings: JSON.parse(settings), notificationsEnabled,
       });
       void send({ action: "configure", config });
-    } catch { setInfo("Use up to four Solana mints, an interval between 1 and 30 days, and valid filter settings."); }
+    } catch { setInfo("Choose a valid interval and up to four Solana mints. A token-specific template needs at least one mint."); }
   }
 
   return <section className="app-card" aria-labelledby="monitoring-controls">
     <h2 id="monitoring-controls">Your watchlist</h2>
+    <details open={Boolean(initialTemplate)}>
+      <summary>Monitoring templates</summary>
+      <ul>{MONITORING_FOCUSES.map(focus => <li key={focus}>
+        <a href={monitoringLink(focus, { mint: draft.mint })}>{scoutTemplates[focus].label}</a> · {scoutTemplates[focus].description}
+      </li>)}</ul>
+    </details>
+    {initialTemplate && <div role="status" className="app-stack">
+      <h3>Unsigned draft · {initialTemplate.label}</h3>
+      <p>Target interval {initialTemplate.intervalMinutes} minutes.{draft.minimumUsd !== undefined && draft.focus === "emerging" ? ` Minimum reserve $${draft.minimumUsd.toLocaleString("en-US")}.` : ""} {draft.mint ? `Mint ${draft.mint}.` : ""}</p>
+      {draft.focus === "verification" && draft.mint && <a href={`/create?marketMint=${draft.mint}`}>Review an unsigned escrow draft</a>}
+    </div>}
     {!publicKey || !signMessage ? <p>Connect a wallet with message-signing support to save or run a watchlist.</p> : <>
       <p>Wallet signatures authorize research and configuration for your wallet.</p>
       <div className="app-stack">
         <label>Solana token mints
           <textarea className="app-input" rows={4} value={watch} onChange={event => setWatch(event.target.value)} placeholder="One mint per line" />
         </label>
-        <label>Run interval in days
-          <input className="app-input" type="number" min="1" max="30" value={interval} onChange={event => setIntervalDays(event.target.valueAsNumber)} />
+        <label>Run interval in minutes
+          <input className="app-input" type="number" min="15" max="43200" step="1" value={interval} onChange={event => setInterval(event.target.valueAsNumber)} />
         </label>
+        <p>Jobs run when the scheduler next has capacity. Longer intervals use fewer CoinGecko requests. For intervals above one day, use whole days.</p>
         <label><input type="checkbox" checked={paused} onChange={event => setPaused(event.target.checked)} /> Pause scheduled runs</label>
         <label><input type="checkbox" checked={notificationsEnabled} onChange={event => setNotificationsEnabled(event.target.checked)} /> Send market and run alerts to my Rubric inbox</label>
         <details><summary>Discovery filters and risk weights</summary>

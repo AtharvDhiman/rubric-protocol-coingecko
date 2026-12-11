@@ -3,6 +3,7 @@ import { PublicKey } from "@solana/web3.js";
 import { readMintAuthorities } from "@/lib/server/research-mint";
 import { readTokenEvidence } from "@/lib/server/research-evidence";
 import { CoinGeckoError, coinGeckoRequest } from "@/lib/server/coingecko-client";
+import { summarizePoolReserves } from "@/lib/pool-coverage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,6 +69,7 @@ export async function GET(request: Request) {
       }];
     });
     const pool = pools[0];
+    const poolCoverage = summarizePoolReserves(pools);
     const riskFlags: string[] = [];
     const liquidity = numberOrNull(attributes.total_reserve_in_usd);
     const volumeObject = attributes.volume_usd && typeof attributes.volume_usd === "object"
@@ -79,6 +81,9 @@ export async function GET(request: Request) {
     if (numberOrNull(attributes.market_cap_usd) === null) riskFlags.push("Market capitalization is unavailable; treat valuation comparisons as incomplete.");
     if (volume !== null && liquidity !== null && liquidity > 0 && volume / liquidity > 10) {
       riskFlags.push("24-hour volume is over 10× reported liquidity; unusually high turnover warrants extra verification.");
+    }
+    if (poolCoverage.counted >= 2 && poolCoverage.leadingSharePct !== null && poolCoverage.leadingSharePct >= 80) {
+      riskFlags.push("At least 80% of measured reserve across the returned pools is concentrated in one pool.");
     }
 
     const fetchedAt = observation.retrievedAt;
@@ -102,6 +107,7 @@ export async function GET(request: Request) {
         tokenCreatedAt: attributes.created_at ?? null,
       },
       pools,
+      poolCoverage,
       riskFlags,
       sources: [
         { label: "CoinGecko Onchain Token Info", url: `https://www.geckoterminal.com/solana/tokens/${encodeURIComponent(mint)}` },

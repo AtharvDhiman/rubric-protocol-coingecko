@@ -1,0 +1,39 @@
+.walkthrough { display: grid; gap: clamp(22px, 3.5vw, 42px); }
+.walkthrough [id] { scroll-margin-top: 100px; }
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(190px, .85fr);
+  gap: clamp(25px, 5vw, 72px);
+  align-items: end;
+  padding: clamp(25px, 5vw, 68px);
+  color: var(--rubric-paper);
+  background: radial-gradient(ellipse at 100% 0%, #5e477e, transparent 70%), #2a1b41;
+  border-radius: 28px;
+}
+.hero h1 { margin: 10px 0 14px; max-width: 15ch; font-size: clamp(2.4rem, 6vw, 5.7rem); line-height: .98; letter-spacing: -.065em; }
+.hero p { max-width: 54ch; color: #eee3ff; }
+.eyebrow { font-size: .85rem; font-weight: 700; }
+.start { display: inline-block; margin-top: 22px; padding: 12px 18px; background: var(--rubric-mint); color: #263818; border-radius: 999px; font-weight: 700; }
+.heroProof { display: grid; gap: 14px; margin: 0; }
+.heroProof div { border-top: 1px solid #927cae; padding-top: 10px; }
+.heroProof dt { color: #eee3ff; font-size: .8rem; }
+.heroProof dd { margin: 3px 0 0; font-size: 1.15rem; font-weight: 750; }
+.steps, .templates { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.steps a, .templates a { border-radius: 999px; border: 1px solid var(--border-strong); padding: 6px 12px; font-size: .9rem; }
+.steps a:hover, .templates a:hover { background: var(--sunk); }
+.sectionHead { display: flex; gap: 14px; justify-content: space-between; align-items: start; flex-wrap: wrap; }
+.sectionHead p { margin-top: 5px; color: var(--text-muted); }
+.group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.dispatches { display: grid; gap: 10px; }
+.dispatches li { display: grid; gap: 3px; font-size: .88rem; }
+.hold { background: #f2edff; border: 1px solid #beaace; padding: 16px; border-radius: 12px; }
+.hold span { color: #4d3d6a; padding-inline: 7px; font-size: .8em; }
+.receipts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.receipt { display: grid; gap: 10px; padding: 17px; border: 1px solid var(--border-strong); border-radius: 13px; }
+.receipt dl { display: grid; gap: 7px; }
+.receipt dl div { border-top: 1px solid var(--border); padding-top: 6px; }
+.receipt dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-width: 800px) {
+  .hero, .group, .receipts { grid-template-columns: 1fr; }
+  .heroProof { grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); }
+}

@@ -3,8 +3,9 @@ import { ScoutControls } from "@/components/ScoutControls";
 import { ScoutRefresh } from "@/components/ScoutRefresh";
 import { ScoutEvidence, type ScoutEvidenceRow } from "@/components/ScoutEvidence";
 import { explorerTxUrl } from "@/lib/env";
-import { scoutSourceFailures } from "@/lib/market-scout";
+import { MONITORING_FOCUSES, scoutSourceFailures } from "@/lib/market-scout";
 import { readScoutDashboard } from "@/lib/server/scout-dashboard";
+import { isSolanaAddress } from "@/lib/server/market-pools";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Market Scout · Rubric" };
@@ -36,13 +37,17 @@ function heartbeatStatus(heartbeat?: { startedAt: Date; completedAt: Date | null
   return Date.now() - heartbeat.completedAt.getTime() > 26 * 3_600_000 ? "Scheduler check overdue" : "Scheduler check completed";
 }
 
-export default async function AgentsPage({ searchParams }: { searchParams: Promise<{ mint?: string; date?: string; through?: string; status?: string }> }) {
+export default async function AgentsPage({ searchParams }: { searchParams: Promise<{ mint?: string; date?: string; through?: string; status?: string; template?: string; watch?: string; minimum?: string }> }) {
   const query = await searchParams;
   const mint = typeof query.mint === "string" ? query.mint.trim().slice(0, 44) : "";
   const start = utcDate(query.date);
   const end = utcDate(query.through);
   const until = end ? new Date(end.getTime() + 86_400_000) : undefined;
   const status = typeof query.status === "string" ? query.status : "";
+  const focus = MONITORING_FOCUSES.find(focus => focus === query.template);
+  const minimum = typeof query.minimum === "string" && /^\d+(?:\.\d+)?$/.test(query.minimum) ? Number(query.minimum) : undefined;
+  const draft = { focus, mint: isSolanaAddress(query.watch) ? query.watch : undefined,
+    minimumUsd: minimum !== undefined && minimum <= 1e12 ? minimum : undefined };
   const data = await readScoutDashboard({ mint: mint || undefined, from: start, until, status }).catch(() => null);
   const rows = (data?.snapshots ?? []).map(snapshot => snapshot.evidence as unknown as ScoutEvidenceRow);
   const leaderboard = mint ? rows : rows.filter(row => row.match).sort((a, b) => b.ranking - a.ranking);
@@ -125,6 +130,6 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         {task.txSettle && <> · <a href={explorerTxUrl(task.txSettle)}>Solana Explorer</a></>}
       </li>)}</ul> : <p>No matching verdicts.</p>}
     </section>
-    <ScoutControls />
+    <ScoutControls draft={draft} />
   </article>;
 }

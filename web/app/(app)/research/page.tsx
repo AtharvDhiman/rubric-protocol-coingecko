@@ -5,6 +5,8 @@ import { TokenEvidencePanel } from "@/components/TokenEvidencePanel";
 import type { TokenEvidence } from "@/lib/research-evidence";
 import { useState, useSyncExternalStore } from "react";
 import { reviewPolicy, type ResearchPolicy } from "@/lib/research-policy";
+import { monitoringLink } from "@/lib/scout-templates";
+import type { summarizePoolReserves } from "@/lib/pool-coverage";
 
 type Report = {
   evidence?: TokenEvidence;
@@ -17,6 +19,7 @@ type Report = {
   } | null;
   token: { mint: string; name: string | null; symbol: string | null; priceUsd: number | null; marketCapUsd: number | null; fdvUsd: number | null; liquidityUsd: number | null; volume24hUsd: number | null; priceChange24h: number | null };
   pools: Array<{ address: string; name: string; reserveUsd: number | null; volume24hUsd: number | null; sourceUrl: string }>;
+  poolCoverage?: ReturnType<typeof summarizePoolReserves>;
   riskFlags: string[];
   sources: Array<{ label: string; url: string }>;
   attribution: string;
@@ -140,6 +143,9 @@ export default function ResearchPage() {
       ...(report.evidence?.history ? [`Daily closing prices (UTC, USD): ${report.evidence.history.days.map(day => `${new Date(day.timestamp * 1000).toISOString().slice(0, 10)} ${day.closeUsd}`).join(", ")}. Source: ${report.evidence.history.sourceUrl}`] : []),
       ...(report.evidence?.holders ? [`Supply share across ${report.evidence.holders.entries.length} returned top addresses: ${report.evidence.holders.sharePercent.toFixed(4)}%. Source: ${report.evidence.holders.sourceUrl}`] : []),
       ...riskFlags,
+      ...(report.poolCoverage?.reserveUsd == null ? [] : [
+        `Measured reserves in ${report.poolCoverage.counted} of ${report.poolCoverage.listed} returned pools: ${money(report.poolCoverage.reserveUsd)}.`,
+      ]),
       ...pools.map(pool => `${pool.name}: ${money(pool.reserveUsd)} reserve; ${pool.sourceUrl}`),
       ...sources.map(source => `${source.label}: ${source.url}`),
       report.attribution,
@@ -263,6 +269,11 @@ export default function ResearchPage() {
             {active.pools.length ? <ul>{active.pools.map(pool => <li key={pool.address}>
               <a href={pool.sourceUrl}>{pool.name}</a> · {money(pool.reserveUsd)} reserve · {money(pool.volume24hUsd)} volume (24h)
             </li>)}</ul> : <p>No pool details supplied by CoinGecko.</p>}
+            {active.poolCoverage && <p className="app-small-note">
+              Measured reserve across {active.poolCoverage.counted} of {active.poolCoverage.listed} returned pools is {money(active.poolCoverage.reserveUsd)}.
+              {active.poolCoverage.leadingSharePct !== null && <> The largest measured pool accounts for {active.poolCoverage.leadingSharePct.toFixed(1)}% of this reserve.</>}
+              {" "}Coverage is limited to the verified pools returned in this lookup.
+            </p>}
           </section>
           <section aria-labelledby="research-sources">
             <h3 id="research-sources">Sources</h3>
@@ -272,6 +283,7 @@ export default function ResearchPage() {
         </div>
         <div className="app-form-actions">
           <Link className="btn btn-primary" href={`/create?marketMint=${encodeURIComponent(active.token.mint)}`}>Draft market-backed task</Link>
+          <Link className="btn" href={monitoringLink("liquidity", { mint: active.token.mint })}>Monitor liquidity</Link>
           <button type="button" className="btn" onClick={() => void downloadEvidence(active)}>Download evidence JSON</button>
           <button type="button" className="btn" onClick={() => void copyReport(active)}>Copy source-linked report</button>
           <button type="button" className="btn" disabled={watchlist.includes(active.token.mint) || watchlist.length >= 5} onClick={() => saveWatchlist([...watchlist, active.token.mint])}>

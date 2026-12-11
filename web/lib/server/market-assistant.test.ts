@@ -6,6 +6,11 @@ it("drafts the exact decimal minimum trading-volume clause requested for one tok
   expect(response).toMatchObject({ tool: "draft", href: expect.stringContaining("minVolume=12000.125678901") });
 });
 
+it("passes the exact token and validated focus to an unsigned monitoring draft", async () => {
+  const response = await answerMarketQuestion("Monitor WOJAK liquidity", false);
+  expect(response).toMatchObject({ tool: "monitor", href: "/agents?template=liquidity&watch=8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump#monitoring-controls" });
+});
+
 it.each([
   "Draft a WOJAK escrow with liquidity at least $12,000",
   "Draft a WOJAK escrow with price at least $12,000",

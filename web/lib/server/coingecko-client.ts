@@ -55,17 +55,17 @@ async function reserve(kind: Kind, now: Date) {
     if (cooldown?.blockedUntil && cooldown.blockedUntil > now) {
       throw new CoinGeckoError(429, cooldown.blockedUntil.getTime() - now.getTime());
     }
-    for (const [key, limit] of [
-      [`month:${date.slice(0, 7)}`, allowed(limits.monthly)],
-      [`day:${date}`, allowed(limits.daily)],
-      [`minute:${now.toISOString().slice(0, 16)}`, allowed(limits.minute)],
+    for (const [key, limit, resetsAt] of [
+      [`month:${date.slice(0, 7)}`, allowed(limits.monthly), Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)],
+      [`day:${date}`, allowed(limits.daily), Date.parse(date) + 86_400_000],
+      [`minute:${now.toISOString().slice(0, 16)}`, allowed(limits.minute), (Math.floor(now.getTime() / 60_000) + 1) * 60_000],
     ] as const) {
       const rows = await tx.$queryRaw<{ count: number }[]>`
         INSERT INTO "CoinGeckoUsage" ("key","count") VALUES (${key},1)
         ON CONFLICT ("key") DO UPDATE SET "count" = "CoinGeckoUsage"."count" + 1
         WHERE "CoinGeckoUsage"."count" < ${limit} RETURNING "count"
       `;
-      if (!rows.length) throw new CoinGeckoError(429);
+      if (!rows.length) throw new CoinGeckoError(429, resetsAt - now.getTime());
     }
     await tx.coinGeckoUsage.upsert({
       where: { key: `endpoint:${date}:${kind}` },

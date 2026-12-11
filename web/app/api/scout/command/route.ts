@@ -6,7 +6,7 @@ import { DEMO_MODE } from "@/lib/demo";
 import { prisma } from "@/lib/db";
 import { defaultScoutSettings } from "@/lib/market-scout";
 import { scoutCommandMessage, signedCommandSchema } from "@/lib/scout-command";
-import { coinGeckoRequest } from "@/lib/server/coingecko-client";
+import { checkCoinGeckoWebSocket, coinGeckoAccountSummary } from "@/lib/server/coingecko-entitlements";
 import { ensurePublicScout, PUBLIC_SCOUT, runMarketScout } from "@/lib/server/market-orchestrator";
 import { isSolanaAddress } from "@/lib/server/market-pools";
 
@@ -30,7 +30,9 @@ export async function POST(request: Request) {
       return reply("Invalid wallet signature.", 401);
     }
   } catch { return reply("Invalid wallet signature.", 401); }
-  if (command.action === "run_public" && wallet !== process.env.MARKET_OPERATOR_ADDRESS) return reply("Operator authorization required.", 403);
+  if ((command.action === "run_public" || command.action === "check_provider") && wallet !== process.env.MARKET_OPERATOR_ADDRESS) {
+    return reply("Operator authorization required.", 403);
+  }
   if (command.action === "configure" && !command.config.watchlist.every(isSolanaAddress)) return reply("Enter valid Solana mint addresses.", 400);
   try {
     const accepted = await prisma.marketCommand.createMany({ data: { id: `${wallet}:${nonce}`, wallet, action: command.action }, skipDuplicates: true });
@@ -52,21 +54,21 @@ export async function POST(request: Request) {
     if (command.action === "configure") {
       const data = { ...command.config, watchlist: [...new Set(command.config.watchlist)] };
       const existing = await prisma.marketAgent.findUnique({ where: { id: wallet } });
+      const cadenceChanged = data.intervalMinutes !== undefined && data.intervalMinutes !== existing?.intervalMinutes;
       const agent = await prisma.marketAgent.upsert({ where: { id: wallet },
         create: { id: wallet, ...data }, update: { ...data,
-          ...(existing?.paused && !data.paused ? { nextRunAt: new Date() } : {}),
+          ...(!data.paused && (existing?.paused || cadenceChanged) ? { nextRunAt: new Date() } : {}),
         } });
       return NextResponse.json({ agent });
+    }
+    if (command.action === "check_provider") {
+      const [entitlement, webSocket] = await Promise.all([coinGeckoAccountSummary(), checkCoinGeckoWebSocket()]);
+      return NextResponse.json({ entitlement, webSocket, checkedAt: new Date().toISOString() });
     }
     if (command.action === "run_public") {
       const agent = await ensurePublicScout();
       const run = await runMarketScout(PUBLIC_SCOUT, true);
-      const response = await coinGeckoRequest("/key", "entitlement").catch(() => null);
-      const entry = response?.data as Record<string, unknown> | null | undefined;
-      const entitlement = entry && Object.fromEntries(Object.entries(entry).filter(([key, value]) =>
-        ["plan", "rate_limit_request_per_minute", "monthly_call_credit", "current_total_monthly_calls", "current_remaining_monthly_calls", "api_key_monthly_call_credit", "api_key_current_total_monthly_calls"].includes(key)
-        && (typeof value === "string" || typeof value === "number")));
-      return NextResponse.json({ run, agent: agent.id, entitlement });
+      return NextResponse.json({ run, agent: agent.id, entitlement: await coinGeckoAccountSummary() });
     }
     await prisma.marketAgent.upsert({ where: { id: wallet }, update: {}, create: { id: wallet, watchlist: [], settings: defaultScoutSettings } });
     return NextResponse.json(await runMarketScout(wallet, true));
