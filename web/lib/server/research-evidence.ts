@@ -6,12 +6,14 @@ const baseUrl = "/onchain/networks/solana/tokens";
 const daySeconds = 86_400;
 const addressPattern = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
-export async function researchAttributes(url: string, kind: "ohlcv" | "holders" | "pool_ohlcv"): Promise<Record<string, unknown> | null> {
+async function researchAttributes(url: string, kind: "ohlcv" | "holders" | "pool_ohlcv") {
   try {
     const response = await coinGeckoRequest(url, kind, kind === "holders" ? 300_000 : 900_000);
     const payload = response.data as { data?: { attributes?: Record<string, unknown> } };
     const result = payload?.data?.attributes;
-    return result && typeof result === "object" && !Array.isArray(result) ? result : null;
+    return result && typeof result === "object" && !Array.isArray(result)
+      ? { attributes: result, sourcePlan: response.sourcePlan }
+      : null;
   } catch {
     return null;
   }
@@ -73,17 +75,19 @@ export async function readTokenEvidence(mint: string, fallback?: { address: stri
     researchAttributes(`${endpoint}/ohlcv/day?limit=30&currency=usd&before_timestamp=${today - 1}`, "ohlcv"),
     researchAttributes(`${endpoint}/top_holders?holders=10`, "holders"),
   ]);
-  const poolHistory = !history && fallback ? await researchAttributes(
+  const tokenDays = parseHistory(history?.attributes.ohlcv_list, today);
+  const poolHistory = tokenDays.length === 0 && fallback ? await researchAttributes(
     "/onchain/networks/solana/pools/" + fallback.address + "/ohlcv/day?limit=30&currency=usd&before_timestamp=" + (today - 1) + "&token=" + fallback.side,
     "pool_ohlcv") : null;
-  const days = parseHistory((history ?? poolHistory)?.ohlcv_list, today);
-  const entries = parseHolders(holdings?.holders);
+  const days = poolHistory ? parseHistory(poolHistory.attributes.ohlcv_list, today) : tokenDays;
+  const entries = parseHolders(holdings?.attributes.holders);
   const sharePercent = entries.reduce((sum, entry) => sum + entry.percentage, 0);
-  const updatedAt = holdings?.last_updated_at;
+  const updatedAt = holdings?.attributes.last_updated_at;
   return {
     history: days.length > 0 ? { days, sourceUrl: poolHistory && fallback ?
       "https://www.geckoterminal.com/solana/pools/" + fallback.address : tokenPage,
-      poolAddress: poolHistory && fallback ? fallback.address : undefined } : null,
+      poolAddress: poolHistory && fallback ? fallback.address : undefined,
+      sourcePlan: (poolHistory ?? history)?.sourcePlan } : null,
     holders: entries.length > 0 && sharePercent <= 100.01 ? {
       entries,
       sharePercent,

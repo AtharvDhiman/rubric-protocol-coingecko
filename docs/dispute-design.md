@@ -72,10 +72,8 @@ task a person was asked to decide would let the script hand it back to the AI. T
 simply submits again. If the chain turns out to have already decided the task (a concurrent
 ruling beat this one), the database row is reconciled to the chain instead.
 
-The task page says **"Ruled by a human reviewer, not by the AI judge"** on any such verdict.
-That is not decoration. "The AI verdict IS the authorization to release funds" is a
-load-bearing claim of this protocol, and a human ruling is an exception to it. The reader
-must be able to see which kind of ruling they are looking at.
+The task page displays who signed the ruling and whether its wallet signature verifies. The evidence JSON also checks the on-chain verdict hash when a finalized digest is available.
+For missing or inconclusive evidence, select **Record a signed HOLD** and enter a public reason. The wallet signs the task ID, reviewer address, reason hash and timestamp. The server checks the sealed rubric and submission and records a separate receipt. The task keeps its existing escrow state and reclaim deadline. The receipt appears on the task page and in the public evidence JSON.
 
 ### What this is, and is not, in trust terms
 

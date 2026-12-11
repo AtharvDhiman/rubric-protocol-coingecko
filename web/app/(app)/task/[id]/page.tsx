@@ -19,6 +19,7 @@ import { SubmitWorkPanel } from "./SubmitWorkPanel";
 import { ReclaimPanel } from "./ReclaimPanel";
 import { ReviewPanel } from "./ReviewPanel";
 import { reviewerOfModel } from "@/lib/review";
+import { archivedHumanHold, verifyArchivedReviewerAttestation } from "@/lib/server/review-auth";
 import { Oracle, type OracleState } from "@/components/rig/Oracle";
 import { InspectionTable } from "@/components/InspectionTable";
 import { AgentReviews } from "@/components/AgentReviews";
@@ -32,7 +33,7 @@ import { formatRecordNumber } from "@/lib/task-id";
 import { holdDetail, isOperationalHold } from "@/lib/holds";
 import { holdCopy, reclaimOpensAt } from "@/lib/held-copy";
 import { refundWasRuling } from "@/lib/outcome";
-import { hideSampleOnMainnet } from "@/lib/sample-data";
+import { hideSampleOnMainnet, isSampleRow } from "@/lib/sample-data";
 import {
   formatUsdc,
 
@@ -114,7 +115,10 @@ export default async function TaskPage({
     task = DEMO_MODE
       ? demoTaskById(id)
       : // On mainnet a sample row does not exist: "no such matter", as if never seeded.
-        hideSampleOnMainnet(await prisma.task.findUnique({ where: { id } }));
+        hideSampleOnMainnet(await prisma.task.findUnique({
+          where: { id },
+          include: { humanReviewHolds: { orderBy: [{ recordedAt: "desc" }, { id: "desc" }], take: 10 } },
+        }));
   } catch (error) {
     console.error("[task page] database unreachable:", error);
     dbReachable = false;
@@ -151,6 +155,9 @@ export default async function TaskPage({
     marketChecks?: MarketCheck[];
   };
 
+  const humanReviewer = reviewerOfModel(verdict?.model);
+  const rulingProof = humanReviewer && verifyArchivedReviewerAttestation(task.verdictJson, task.id, task.clauses.length);
+  const humanHolds = "humanReviewHolds" in task ? task.humanReviewHolds.map(archivedHumanHold) : [];
   const pda = taskPdaSafe(task.creatorAddress, task.onchainTaskId);
   const settled = task.state === "SETTLED";
   const refunded = task.state === "REFUNDED";
@@ -403,8 +410,22 @@ export default async function TaskPage({
               {/* Renders nothing unless the connected wallet is a reviewer. The
                   public copy above promises no reviewer, because whether one will
                   look is not something this page can know. */}
-              <ReviewPanel taskId={task.id} clauses={task.clauses} />
+              {!isSampleRow(task) && <ReviewPanel taskId={task.id} clauses={task.clauses} />}
             </div>
+          )}
+
+          {humanHolds.length > 0 && (
+            <section className="market-verdict-evidence" aria-label="Signed human HOLD receipts">
+              <h2>Signed human HOLD receipts</h2>
+              {humanHolds.map(receipt => (
+                <details key={receipt.id} className="market-verdict-snapshot" open={humanHolds.length === 1}>
+                  <summary>{receipt.verified ? "Wallet signature verified" : "Wallet signature failed verification"} · {formatDateTime(new Date(receipt.recordedAt))}</summary>
+                  <p>{receipt.reason}</p>
+                  <p>Reviewer <code>{receipt.reviewerAddress}</code></p>
+                </details>
+              ))}
+              <p><a href={`/api/tasks/${id}/evidence`}>View signed HOLD evidence</a></p>
+            </section>
           )}
 
           {reclaimedNoRuling && (
@@ -493,14 +514,12 @@ export default async function TaskPage({
               {/* "The AI verdict is the authorization to release funds" is this
                   protocol's claim, and a human ruling is an exception to it. The
                   reader must be able to see which kind of ruling this is. */}
-              {reviewerOfModel(verdict.model) && (
+              {humanReviewer && (
                 <p style={{ fontSize: 14, color: "var(--text-2)", marginBottom: 16 }}>
-                  <strong>Ruled by a human reviewer, not by the AI judge.</strong>{" "}
-                  Reviewer{" "}
-                  <span className="data">
-                    {truncateAddress(reviewerOfModel(verdict.model) as string, 4, 4)}
-                  </span>
-                  . The ruling and its hash are public, like any other.
+                  <strong>Human ruling.</strong>{" "}
+                  Reviewer <span className="data">{truncateAddress(humanReviewer, 4, 4)}</span>{" · "}
+                  {rulingProof ? rulingProof.verified ? "Wallet signature verified" : "Wallet signature failed verification" :
+                    "Wallet signature unavailable"}
                 </p>
               )}
 

@@ -79,8 +79,8 @@ export default async function ReviewQueuePage() {
       <header className="app-intro">
         <h1 className="page-title">Review queue</h1>
         <p className="page-lede">
-          Held matters, most urgent first. Nothing here has been decided. A reviewer rules on a
-          matter from its own page.
+          Open a held matter to review its evidence. An authorized reviewer can sign a settlement ruling
+          or record why the escrow should stay on hold.
         </p>
         <p className="page-lede" style={{ marginTop: 8 }}>
           The date is when the poster can reclaim the bounty. After it, a held matter can be

@@ -8,6 +8,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import bs58 from "bs58";
 
 vi.mock("@/lib/server/settlement-attempt", async importActual => {
   const actual = await importActual<typeof import("@/lib/server/settlement-attempt")>();
@@ -24,6 +26,7 @@ const mocks = vi.hoisted(() => {
     sendVerdict: vi.fn(),
     health: vi.fn(),
     claimReview: vi.fn(),
+    writeHumanHold: vi.fn(),
   };
 });
 
@@ -31,6 +34,7 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     task: { findUnique: mocks.findUnique, update: mocks.update },
     marketCommand: { createMany: mocks.claimReview },
+    humanReviewHold: { createMany: mocks.writeHumanHold },
     $transaction: (execute: (tx: unknown) => unknown) => execute({
       task: { update: mocks.update }, settlementAttempt: { updateMany: vi.fn() }, scoutNotification: { createMany: vi.fn() },
     }),
@@ -50,7 +54,8 @@ vi.mock("@/lib/server/automation-lease", () => ({
 
 import { POST } from "@/app/api/tasks/[id]/review/route";
 import { hashVerdict } from "@/lib/hash";
-import { reviewerModel } from "@/lib/review";
+import { reviewAuthMessage, reviewerModel, reviewHoldHash } from "@/lib/review";
+import { verifyArchivedReviewerAttestation } from "@/lib/server/review-auth";
 import { SAMPLE_CREATORS } from "@/lib/sample-data";
 import {
   CLAUSES,
@@ -90,6 +95,7 @@ beforeEach(() => {
   task = makeTask();
   mocks.findUnique.mockImplementation(async () => task);
   mocks.claimReview.mockResolvedValue({ count: 1 });
+  mocks.writeHumanHold.mockResolvedValue({ count: 1 });
   mocks.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ ...task, ...data }));
   mocks.fetchTask.mockResolvedValue(makeOnChain());
   mocks.sendVerdict.mockResolvedValue("SIGNATURE");
@@ -105,6 +111,61 @@ const untouched = () => {
   expect(mocks.sendVerdict).not.toHaveBeenCalled();
   expect(mocks.update).not.toHaveBeenCalled();
 };
+
+describe("signed human HOLD", () => {
+  const reason = "The reviewed liquidity evidence is unavailable.";
+  function holdBody() {
+    const issuedAt = new Date().toISOString();
+    const message = reviewAuthMessage({
+      taskId: "task1", reviewerAddress: reviewer.address, kind: "hold", decisionHash: reviewHoldHash(reason), issuedAt,
+    });
+    const signature = bs58.encode(ed25519.sign(new TextEncoder().encode(message), reviewer.keypair.secretKey.subarray(0, 32)));
+    return { kind: "hold", reviewerAddress: reviewer.address, reason, proof: { signature, issuedAt } };
+  }
+
+  it("records a verifiable receipt and leaves the escrow state and verifier untouched", async () => {
+    const body = holdBody();
+    const response = await POST(postRequest(body), ctx());
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      outcome: "hold", state: "HELD", receipt: {
+        verified: true, reviewerAddress: reviewer.address, reason, signature: body.proof.signature,
+      },
+    });
+    expect(mocks.writeHumanHold).toHaveBeenCalledExactlyOnceWith({
+      data: expect.objectContaining({ taskId: "task1", reason, signature: body.proof.signature }), skipDuplicates: true,
+    });
+    expect(mocks.health).not.toHaveBeenCalled();
+    expect(mocks.claimReview).not.toHaveBeenCalled();
+    untouched();
+  });
+
+  it("rejects an altered reason before reading the task", async () => {
+    const response = await POST(postRequest({ ...holdBody(), reason: "Changed after the signature." }), ctx());
+    expect(response.status).toBe(401);
+    expect(mocks.findUnique).not.toHaveBeenCalled();
+    expect(mocks.writeHumanHold).not.toHaveBeenCalled();
+  });
+
+  it("cannot use a signed HOLD to authorize settlement", async () => {
+    const body = holdBody();
+    const response = await POST(request(reviewer, passing(), { proof: body.proof }), ctx());
+    expect(response.status).toBe(401);
+    expect(mocks.findUnique).not.toHaveBeenCalled();
+    untouched();
+  });
+
+  it("rejects a replay and refuses to write a HOLD for a decided task", async () => {
+    mocks.writeHumanHold.mockResolvedValueOnce({ count: 0 });
+    const response = await POST(postRequest(holdBody()), ctx());
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "REVIEW_REPLAY" });
+    task = makeTask({ state: "SETTLED" });
+    expect((await POST(postRequest(holdBody()), ctx())).status).toBe(409);
+    expect(mocks.writeHumanHold).toHaveBeenCalledTimes(1);
+    untouched();
+  });
+});
 
 describe("who may ask", () => {
   it("is off unless REVIEWER_ADDRESSES is set, and touches nothing", async () => {
@@ -419,4 +480,7 @@ it("retains a verifiable human signature in the receipt", async () => {
     version: 1, taskId: "task1", reviewerAddress: reviewer.address,
     signature: expect.any(String), rulingHash: expect.stringMatching(/^[a-f0-9]{64}$/),
   });
+  expect(verifyArchivedReviewerAttestation(data.verdict, "task1", CLAUSES.length)).toMatchObject({ verified: true });
+  expect(verifyArchivedReviewerAttestation({ ...data.verdict, outcome: "approved" }, "task1", CLAUSES.length))
+    .toEqual({ verified: false });
 });
