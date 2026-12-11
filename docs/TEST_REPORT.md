@@ -91,3 +91,6 @@ Each sample used 15 serial production requests after one warm-up from the same c
 ## Independent audit on 11 December 2026
 
 The [submission-readiness audit](SUBMISSION_READINESS_AUDIT.md) records the independent source and live checks. The post-fix web suite passed 986 tests with seven optional judge cases skipped. The default Anchor suite passed 49 tests with the two grace-only cases pending. The short-grace suite passed all 51, including after fixing the generated account types in the test harness. The audit checked database migration SQL on PostgreSQL 18 and independently verified four finalized Devnet transactions against Solana RPC.
+## Final remediation verification
+
+The [final audit](FINAL_HACKATHON_AUDIT.md) records the current Linux CI, desktop and mobile tests, rechecked Devnet receipts, production latency sample, application cache sample, isolated PostgreSQL retention validation and local Anchor liveness tests.

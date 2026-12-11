@@ -36,3 +36,6 @@ Matching finality, wallet and source evidence were checked using the existing te
 | Submission and video publication | Partially Implemented | Guided demo, live receipts, submission material and the three-minute script are ready. The rules require a publicly viewable video. Production video publication and Superteam submission require owner authorization. |
 
 The 952-test baseline was green. The seven existing optional live-judge tests require provider credentials in the test runner. A production Devnet verdict exercised the deployed judge and verifier through their normal application path.
+## Final remediation
+
+The [final tracker](FINAL_REMEDIATION_TRACKER.md) and [final audit](FINAL_HACKATHON_AUDIT.md) record the current application acceptance, live Devnet receipt evidence and outside approval requirements. This release adds wallet-reviewed templates, multi-pool coverage, authenticated clock dispatch, retention and a single-page judge walkthrough.

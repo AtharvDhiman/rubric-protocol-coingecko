@@ -12,7 +12,7 @@ Rubric helps Solana teams screen emerging tokens and settle funded work under cr
 
 The pre-existing product implemented the generic Solana escrow, sealed human-readable rubrics and verifier-controlled settlement. The December work added attributable CoinGecko research, holder and historical data, independent market reviews, scheduled recovery, durable discovery and deterministic market evidence. The [commit history](https://github.com/AtharvDhiman/rubric-protocol-coingecko/commits/main/) records the build sequence.
 
-Submission requires a publicly viewable video up to three minutes. The [script](DEMO_VIDEO_SCRIPT.md) is ready for recording. Enter the video link with the public repository and app when submitting. Official eligibility, judging and requirements are on the [track listing](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data).
+Submission requires a publicly viewable video up to three minutes. The [shot list and transcript](DEMO_VIDEO_SCRIPT.md) cover the current build. The public video URL requires owner approval before it can be included with the repository and app. Official eligibility, judging and requirements are on the [track listing](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data).
 
 The listing deadline is 15 December 2026 at 23:59:59 UTC, which is 16 December at 05:29:59 IST. The organizer lists results for 22 December.
 
@@ -20,11 +20,23 @@ The listing deadline is 15 December 2026 at 23:59:59 UTC, which is 16 December a
 
 | Dimension | Assessment |
 | --- | --- |
-| Agent autonomy | Durable and tested through the production Cron route. Daily cadence limits immediate alerts. |
+| Agent autonomy | Signed GitHub dispatch targets 15 minutes with Vercel Hobby fallback. The public discovery agent is due every two hours. The application records trigger source and job outcomes. |
 | CoinGecko utilization | New and trending pools, token detail, holders, OHLCV and pool trades feed distinct decisions. |
 | Solana integration | Real signed escrow, independent mint-authority reads, finalized payout and refund, and verified on-chain digests. |
 | Innovation and usefulness | Connects a discovery report to an inspectable acceptance condition that a team can seal with funded work. |
 | Execution and security | Positive, negative and missing-data cases were observed. Residual upstream advisories and a trusted verifier constrain the production security claim. |
-| UI, demo and documentation | A wallet-free user journey and proof links work on desktop and mobile. The submission video still needs recording and publication. |
+| UI, demo and documentation | A wallet-free user journey and proof links work on desktop and mobile. The public video URL and submission require owner approval. |
 
 The 11 December [submission-readiness audit](SUBMISSION_READINESS_AUDIT.md) scored the entry **7.3/10**. It records the supporting evidence, verified fixes and the remaining public-video requirement.
+
+## What was built from 1 December
+
+The generic escrow program, general-purpose verifier and original Rubric application predate the track. The separate market feature starts with [`67094f4`](https://github.com/AtharvDhiman/rubric-protocol-coingecko/commit/67094f4). Its implementation and verification commits are listed below. The feature was built during the sponsor's date window, and eligibility also depends on owner and organizer requirements for a single entry and regional participation.
+
+| Area | Relevant December commits |
+| --- | --- |
+| Market evidence adapter, sealed policies and research | `67094f4`, `3a15bb4`, `7424fe4`, `08f0745`, `f11530c`, `d8d530e`, `69562fd`, `03ace55`, `b9b1b2c` |
+| Real market verification, automation and replay | `367eb6a`, `823859b`, `20d581c`, `165291f`, `5928391`, `a5dde18`, `cac8923`, `153c80e`, `92d8893`, `afa997d` |
+| Signed clock dispatch, guided workflows and follow-up hardening | `467eb0f`, `6d5aea8`, `2bb17fb`, `23a0aa8`, `9557d2a`, `f74ff91`, `7e79725`, `a038efd` |
+
+The [final audit](FINAL_HACKATHON_AUDIT.md) records the latest score, private video verification and final acceptance evidence.

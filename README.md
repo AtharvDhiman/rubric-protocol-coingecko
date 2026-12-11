@@ -1,6 +1,6 @@
 # Rubric
 
-**Long Tail AI Agents entry** · [Open the live research demo](https://rubric-protocol-coingecko.vercel.app/research) · [How to reproduce a CoinGecko-backed verdict](#how-to-request-a-market-backed-ruling)
+**Long Tail AI Agents entry** · [Open the guided demo](https://rubric-protocol-coingecko.vercel.app/demo) · [How to reproduce a CoinGecko-backed verdict](#how-to-request-a-market-backed-ruling)
 
 **Pay on proof, not on trust.**
 
@@ -178,7 +178,7 @@ If CoinGecko cannot return the requested snapshot, the attempt stops before call
 
 ![Live Market Scout leaderboard with CoinGecko observations and an expanded risk breakdown](docs/screenshots/long-tail-market-scout.jpg)
 
-![Wallet-free guided demo on mobile](docs/screenshots/long-tail-guided-demo.jpg)
+![Wallet-free guided demo on mobile](docs/screenshots/long-tail-guided-demo-dec11.jpg)
 
 ### Verified Long Tail settlement
 
@@ -207,7 +207,7 @@ Use **Try a long-tail token vs SOL** in `/research` to pull two live reports. Sc
 
 Token Research at `/research` compares up to five Solana mints using CoinGecko's Onchain API. It includes a custom reserve threshold, per-pool sources, browser-saved watchlists with on-demand refresh, and a copyable report. From a token result, open an editable market-backed escrow draft with the selected mint and evidence clause prefilled.
 
-**Hackathon build (9 Dec 2026):** This copy adds a separate CoinGecko market-evidence adapter, tagged-clause flow, verification-route integration and judge prompt handling. CoinGecko API data is used as evidence in the agent's decision path; Solana remains the escrow and settlement layer. CoinGecko data is attributed in each market snapshot. API reference: [Onchain token data](https://docs.coingecko.com/reference/token-data-contract-address).
+**Built for Long Tail, 9–11 December 2026.** The existing Rubric escrow gained a separate CoinGecko research and monitoring agent, attributable market evidence, signed watchlists, an inbox and deterministic policy checks for escrow. See the submission brief for the exact eligible commits. The guided demo includes a linked pipeline, a decision flowchart and real evidence captures. [Eligibility and commits](docs/HACKATHON_SUBMISSION.md) · [Final audit](docs/FINAL_HACKATHON_AUDIT.md) · [Onchain token data](https://docs.coingecko.com/reference/token-data-contract-address)
 
 ### How CoinGecko API is used
 

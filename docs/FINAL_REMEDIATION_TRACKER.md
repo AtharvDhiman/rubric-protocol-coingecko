@@ -17,3 +17,16 @@ Baseline `afa997d` · independent score 7.3/10 · the source and receipts are pi
 ## Scheduling decision
 
 GitHub Actions uses the existing public repository and a short-lived signed identity, so it requires no new account, payment or shared scheduler token. GitHub can delay or drop a scheduled run when capacity is constrained. Postgres identifies due and interrupted work across dispatches. The Vercel Hobby cron remains an independent daily fallback. Cloudflare Workers can dispatch a secured HTTP request on its free tier, but hosting a new Worker requires a configured account and separate authentication. Generic hosted cron services have similar new-account and shared-secret requirements. The public discovery interval starts at 120 minutes to leave headroom under the existing 6,000 monthly application reservations. [GitHub schedule limits](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) · [Vercel cron limits](https://vercel.com/docs/cron-jobs/usage-and-pricing) · [Cloudflare Cron](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+
+## Current disposition
+
+| Requirement | Disposition |
+| --- | --- |
+| Templates, guided workflow, live browser checks and evidence export | Verified on Vercel. An independently signed private watchlist verified persisted configuration, nonce replay rejection and authentic holder data. |
+| CoinGecko usage, pool coverage, freshness, replay and provider access | Verified on Vercel. The existing key successfully authenticated a WebSocket handshake. Long-lived channel delivery remains outside verified scope. |
+| Escrow liveness and visible proof | Three archived settlements were verified independently. Two additional production tasks exercised the complete Devnet creation, funding, submission and adjudication flow. The contract liveness repairs passed the local Anchor suite and await approval for a coordinated program and client release. |
+| Security and retention | Terser patched. Six high and sixteen moderate npm findings remain documented with ownership, compatibility and reachability. PostgreSQL fixtures verified bounded retention and indexed queue lookup. |
+| Clock execution | GitHub Actions is configured and enabled. Multiple production rows independently attributable to verified clocks remain an acceptance requirement. Operator runs and any daily fallback are reported separately. |
+| Private video and submission | A 2:51 cut was generated from actual browser recordings. The organizer requires a publicly viewable URL and the owner controls publication and submission. |
+
+[Final audit and evidence](FINAL_HACKATHON_AUDIT.md)
