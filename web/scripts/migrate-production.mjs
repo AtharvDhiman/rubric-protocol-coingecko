@@ -12,5 +12,9 @@ if (process.env.VERCEL_ENV === "production" && directUrl) {
 }
 
 if (process.env.VERCEL_ENV === "production") {
-  console.log("[db-access-audit]", JSON.stringify(await inspectDatabaseAccess()));
+  const { runtime, migration, ...comparison } = await inspectDatabaseAccess();
+  // Vercel truncates build log entries, so emit each principal's report separately.
+  console.log("[db-access-comparison]", JSON.stringify(comparison));
+  console.log("[db-runtime-access]", JSON.stringify(runtime));
+  console.log("[db-migration-access]", JSON.stringify(migration));
 }
