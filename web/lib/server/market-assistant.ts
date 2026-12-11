@@ -10,6 +10,7 @@ import { discoverMarketPools, isSolanaAddress, observeWatchedMint } from "./mark
 
 const WOJAK = "8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump";
 const SOL = "So11111111111111111111111111111111111111112";
+const financialAction = /\b(?:send|transfer|execute|approve|settle)\s+(?:now|the|an?|-?\d)/i;
 const draftIntent = /\bdraft\b|\bprepare\b.*\bescrow\b/i;
 const tradingVolume = String.raw`(?:24[- ]?(?:hours?|h)\s+)?(?:(?:trading|trade)\s+)?volume`;
 const money = String.raw`\$?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?![\d.,]|\s*(?:[kKmM]\b|%))`;
@@ -33,8 +34,7 @@ function canonicalPlan(question: string): Plan {
   const value = amount ? Number(amount[1].replaceAll(",", "")) * (amount[2].toLowerCase() === "k" ? 1000 : amount[2].toLowerCase() === "m" ? 1_000_000 : 1) : null;
   const taskId = /\bcm[a-z0-9]{15,30}\b/.exec(question)?.[0] ?? null;
   let tool: Plan["tool"] = "none";
-  if (/\b(?:send|transfer|execute|approve|settle)\s+(?:now|the|an?|-?\d)/i.test(question)) tool = "none";
-  else if (draftIntent.test(question)) tool = "draft";
+  if (draftIntent.test(question)) tool = "draft";
   else if (/\b(monitor|watch|notify|alert)\b/i.test(question)) tool = "monitor";
   else if (/\b(verdict|rejected|receipt)\b/i.test(question) && taskId) tool = "verdict";
   else if (/\b(history|agent actions|executions)\b/i.test(question)) tool = "history";
@@ -45,6 +45,9 @@ function canonicalPlan(question: string): Plan {
 }
 
 async function planQuestion(question: string, allowModel: boolean) {
+  if (financialAction.test(question)) {
+    return { plan: { tool: "none" as const, addresses: [], minimumUsd: null, taskId: null }, router: "rules" };
+  }
   const safe = canonicalPlan(question);
   if (safe.tool !== "none" || !allowModel || !process.env.GEMINI_API_KEY) return { plan: safe, router: "rules" };
   try {

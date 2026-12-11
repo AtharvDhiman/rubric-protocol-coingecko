@@ -408,7 +408,7 @@ export async function sendVerdict(params: {
       mint: params.mint,
       escrow: escrowAddress(task, params.mint),
       worker: params.worker,
-      workerTokenAccount: associatedTokenAddress(params.mint, params.worker),
+      workerTokenAccount: params.approved ? associatedTokenAddress(params.mint, params.worker) : null,
       creator: params.creator,
       creatorTokenAccount: associatedTokenAddress(params.mint, params.creator),
       feeDestination: config.feeDestination,
@@ -420,7 +420,7 @@ export async function sendVerdict(params: {
     })
     .preInstructions(
       ataPreInstructions(verifier, params.mint, [
-        params.worker,
+        ...(params.approved ? [params.worker] : []),
         params.creator,
         config.feeDestination,
       ])
