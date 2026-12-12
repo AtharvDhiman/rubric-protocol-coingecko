@@ -1,6 +1,6 @@
 # Implementation status
 
-See the [competitive upgrade tracker](FINAL_COMPETITIVE_UPGRADE_TRACKER.md) for the current release and open requirements. The tables below record earlier milestones.
+See the [competitive upgrade tracker](FINAL_COMPETITIVE_UPGRADE_TRACKER.md) for the current release and open requirements. The [production cutover evidence](PRODUCTION_CUTOVER_EVIDENCE.md) verifies the separate PostgreSQL roles, post-cutover Scout runs, live market reads and existing Devnet settlements. The tables below record earlier milestones.
 
 | Feature | Status | Implementation and verification | Scope or limitation |
 | --- | --- | --- | --- |

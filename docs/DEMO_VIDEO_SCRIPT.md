@@ -1,6 +1,6 @@
 # Rubric judge demo video
 
-The English walkthrough runs 2 minutes 51 seconds. All application footage was recorded in Chrome from the public Vercel app. The video uses English narration and captions. It identifies live provider observations, saved runs, scheduler status, the controlled HOLD replay and genuine historical Devnet transactions.
+The original English walkthrough plan runs 2 minutes 51 seconds. Its application footage was recorded in Chrome from the public Vercel app. The video uses English narration and captions. It identifies live provider observations, saved runs, scheduler status, the controlled HOLD replay and genuine historical Devnet transactions.
 
 | Time | Screen action | Narration |
 | --- | --- | --- |
@@ -14,4 +14,15 @@ The English walkthrough runs 2 minutes 51 seconds. All application footage was r
 
 The judge can follow the linked flow without a wallet. The clock panel shown in the recording reflects the evidence available at capture time. Keep private inbox contents, credentials and operator entitlement details outside the frame. Preserve the market-data attribution and Explorer links in the submission description. [Guided demo](https://rubric-protocol-coingecko.vercel.app/demo) · [Judge walkthrough](JUDGE_WALKTHROUGH.md)
 
-The initial delivery is private. The official entry requires a separately approved publicly viewable video URL. [Submission requirements](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data)
+## Updated cut
+
+The published 2:04 cut supersedes the initial walkthrough plan. A 2:32 revision adds the following chapters after receipt verification. The new chapters use the same Mike Mills narration, subtitle styling and continuous music bed.
+
+| Start | New evidence |
+| --- | --- |
+| 1:56 | The post-cutover Vercel Scout run completed one due job and persisted 17 snapshots. |
+| 2:04 | A public wallet-signed HOLD receipt verifies the signer's attestation and the escrow still holds 1.00 test USDC. |
+| 2:15 | The production diagram shows the separate Vercel runtime and GitHub migration roles. |
+| 2:24 | The guided demo link and closing invitation return. |
+
+[Published 2:04 cut](https://youtu.be/gz985vMGhL8) · [Live verification](PRODUCTION_CUTOVER_EVIDENCE.md) · [Submission requirements](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data)

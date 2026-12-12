@@ -18,4 +18,6 @@ Cargo audit reported RUSTSEC-2026-0620 for the AVX-512 backend of curve25519-dal
 
 GitHub main requires the security release gate and full web verification, including for administrators. The gate rejected the file race before the fix and passed after remediation. [CI evidence](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48784251083) · [Release pull request](https://github.com/AtharvDhiman/rubric-protocol-coingecko/pull/1)
 
+The live PostgreSQL role switch is recorded with the build, catalog, migration and post-cutover settlement checks. The current Vercel app no longer holds the PostgreSQL owner credential. Historical release and network exposure are tracked separately. [Cutover evidence and remaining risks](PRODUCTION_CUTOVER_EVIDENCE.md)
+
 [Threat model](THREAT_MODEL.md) · [Test coverage and limits](PENETRATION_TEST_REPORT.md) · [Incident response](SECURITY_INCIDENT_RESPONSE.md)

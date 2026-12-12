@@ -12,7 +12,7 @@ Rubric helps Solana teams screen emerging tokens and settle funded work under cr
 
 The October baseline already included generic Solana escrow, sealed rubrics and verifier-controlled settlement. The first separate Long Tail feature commit on 9 December 2026 at 15:56 IST introduced the CoinGecko evidence adapter. The December work added holder and historical data, independent market reviews, scheduled recovery, durable discovery and deterministic market evidence. [October source tree](https://github.com/AtharvDhiman/rubric-protocol-coingecko/tree/dbe6d188a6ff347551bbe4af91fac94401696069) · [First market feature commit](https://github.com/AtharvDhiman/rubric-protocol-coingecko/commit/67094f460ee7efa16c8e92d3730ff3fdd08fd598) · [Changes since the October baseline](https://github.com/AtharvDhiman/rubric-protocol-coingecko/compare/dbe6d188a6ff347551bbe4af91fac94401696069...main)
 
-Submission requires a publicly viewable video up to three minutes. **Public video URL** is deferred at the owner's direction. The latest private export is 2:04 with revised narration and captions. The [shot list and transcript](DEMO_VIDEO_SCRIPT.md) describe the product flow. Official eligibility, judging and requirements are on the [track listing](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data).
+The 2:04 judge demo is available on YouTube to anyone with the link. The updated 2:32 cut adds an unattended Scout run, signed human HOLD and production role separation. The [shot list and transcript](DEMO_VIDEO_SCRIPT.md) describe the original flow. [Judge video](https://youtu.be/gz985vMGhL8) · [Track requirements](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data)
 
 The listing deadline is 15 December 2026 at 23:59:59 UTC, which is 16 December at 05:29:59 IST. The organizer lists results for 22 December.
 
@@ -25,9 +25,9 @@ The listing deadline is 15 December 2026 at 23:59:59 UTC, which is 16 December a
 | Solana integration | Real signed escrow, independent mint-authority reads, finalized payout and refund, and verified on-chain digests. |
 | Innovation and usefulness | Connects a discovery report to an inspectable acceptance condition that a team can seal with funded work. |
 | Execution and security | Positive, negative and missing-data cases were observed. Residual upstream advisories and a trusted verifier constrain the production security claim. |
-| UI, demo and documentation | A wallet-free user journey and proof links work on desktop and mobile. The public video URL and submission require owner approval. |
+| UI, demo and documentation | A wallet-free user journey and proof links work on desktop and mobile. The judge video is published. Superteam submission remains pending. |
 
-The 11 December [submission-readiness audit](SUBMISSION_READINESS_AUDIT.md) scored the entry **7.3/10**. It records the supporting evidence, verified fixes and the remaining public-video requirement.
+The 11 December [submission-readiness audit](SUBMISSION_READINESS_AUDIT.md) records the baseline assessment. The later [production cutover and live proof](PRODUCTION_CUTOVER_EVIDENCE.md) document narrower database access, fresh autonomous execution, verified settlement receipts and the limits of the usage evidence.
 
 The shared Devnet upgrade and fresh payout, refund and HOLD evidence are recorded in the [release verification](DEVNET_LIVENESS_RELEASE.md). Production release checks and findings are in the [security assessment](FINAL_SECURITY_AUDIT.md).
 
