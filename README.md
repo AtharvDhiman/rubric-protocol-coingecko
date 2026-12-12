@@ -43,7 +43,7 @@ the reasoning is public and its hash is on-chain.
   `solana-test-validator`; the 2 pending run under `npm run test:grace`, which builds
   the test-only `short-grace` feature. Plain `anchor test` does not work on
   anchor-cli 1.x: it defaults to surfpool, which is not installed.
-- Current Long Tail web CI on `2c1116e` passed **1,075 tests in 65 files**, with seven opt-in cases skipped. Prisma validation, ESLint, TypeScript, the production build and the security gate passed. Production uses separate PostgreSQL runtime and migration roles. [Web CI](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48839891243) · [Production evidence](docs/PRODUCTION_CUTOVER_EVIDENCE.md) The [submission-readiness audit](docs/SUBMISSION_READINESS_AUDIT.md) records an independent audit pass.
+- Current Long Tail web CI on `2c1116e` passed **1,075 tests in 65 files**, with seven opt-in cases skipped. Prisma validation, ESLint, TypeScript, the production build and the security gate passed. Production uses separate PostgreSQL runtime and migration roles. [Web CI](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48839891243) · [Production evidence](docs/PRODUCTION_CUTOVER_EVIDENCE.md) · [Earlier readiness audit](docs/SUBMISSION_READINESS_AUDIT.md)
 - `.next/static` contains no reference to `VERIFIER_SECRET_KEY` or `ANTHROPIC_API_KEY`
 
 All four screens render against a real Postgres, and the Task PDA shown on
