@@ -1,17 +1,21 @@
-# Rubric judge demo video
+# Rubric Protocol · Final demo chapters
 
-The English walkthrough runs 2 minutes 51 seconds. All application footage was recorded in Chrome from the public Vercel app. The video uses English narration and captions. It identifies live provider observations, saved runs, scheduler status, the controlled HOLD replay and genuine historical Devnet transactions.
+**Approved local export** — `Rubric-Protocol-Cinematic-Master-Final-Clean-Sync.mp4`, **2 minutes 55 seconds**, 1920 × 1080 at 30 fps, with 46 matching English caption cues. The caption file has the same stem and an `.srt` extension. The approved cut's YouTube URL is pending. The owner requested that publication be held.
 
-| Time | Screen action | Narration |
-| --- | --- | --- |
-| 0:00–0:15 | Hero and linked four-stage workflow | Small Solana tokens appear faster than teams can research them. Rubric turns CoinGecko market evidence into research, monitoring, and verifiable work on Solana. Follow the four stages here, from pool discovery to a signed Solana receipt. |
-| 0:15–0:44 | Live CoinGecko discovery prompt and results | Ask Rubric finds newly launched Solana tokens above a reserve threshold. It validates the requested market filters, then calls its bounded CoinGecko research tools. Each result shows the observed pool and source. The public Scout also saves what it finds, so there is a record you can inspect when you come back. |
-| 0:44–1:09 | Saved pool observations and explainable risk | Open a saved pool to see its reserve, trading, and input coverage. Rubric shows the individual factors behind each risk score. Unavailable inputs stay visible. A high volume may be noisy, and a pool’s reported reserve can be concentrated. These estimates help prioritize research. |
-| 1:09–1:35 | Unsigned watchlist draft and real scheduler status | A monitoring request opens a rule draft with the exact Solana mint. The wallet signature authorizes saving the rule and its in-app alerts. The app is configured for signed GitHub clock dispatches. At recording time it was waiting for its first verified GitHub run. |
-| 1:35–1:59 | Visual settlement branches and missing-evidence HOLD | The flowchart shows three outcomes. A poster seals an exact numeric rule, and Rubric checks the source, freshness, and comparison before signing. Here is a controlled replay with missing evidence. It returns HOLD and leaves the escrow untouched. |
-| 1:59–2:31 | Historical Solana Devnet payout and refund | These are two historical, finalized transactions on Solana Devnet. In the first case, the observed volume cleared the one-thousand-dollar floor. The worker received zero point nine eight test U S D C. The second rule required one hundred million dollars. It failed, and the poster recovered one test U S D C. Open the task evidence or the Solana Explorer receipt to verify the result. |
-| 2:31–2:51 | Architecture diagram, real evidence captures and return to the guided demo | CoinGecko supplies the market evidence. Postgres stores jobs and alerts. The configured verifier signs, and Solana anchors the reasoning hash. Open the guided demo to explore the flowchart and inspect the original evidence. |
+| Time | Narration and evidence |
+| --- | --- |
+| 0:00–0:08 | Sets up the review problem as Solana market evidence ages. |
+| 0:08–0:18 | Introduces Rubric and the discover, monitor and settlement journey. |
+| 0:18–0:40 | Market Scout and token Research show actual CoinGecko reserves, trading volume, observed time and holder coverage. |
+| 0:40–0:58 | Ask Rubric returns a recorded result for new-pool liquidity screening, followed by risk indicators and missing coverage. |
+| 0:58–1:20 | A wallet-authorized watchlist continues through scheduled REST. The archived Vercel run completed one job and recorded 17 snapshots. The inbox alert belongs to a separate recorded test. |
+| 1:20–1:40 | The poster funds Devnet escrow and seals a $1 volume floor from Research. The vault is an illustration of what the funded task controls. |
+| 1:40–1:55 | The original CoinGecko observation, $45,096.7859438978, clears the sealed floor. The digest and source timestamp remain checkable. |
+| 1:55–2:10 | An authorized wallet signed the public HOLD. The finalized task remains submitted with 1.00 test USDC in escrow. |
+| 2:10–2:35 | Explorer and receipts show finalized payout of 0.98 to the worker and 0.02 to the fee account, then refund of 1.00 to the poster. All amounts are test USDC. |
+| 2:35–2:45 | Shows scoped PostgreSQL roles, replay protection, and trusted Devnet authority boundaries. |
+| 2:45–2:55 | Closes with the Long Tail feature distinction, guided demo and public repository. Both closing URLs stay fully visible for at least 5.6 seconds. |
 
-The judge can follow the linked flow without a wallet. The clock panel shown in the recording reflects the evidence available at capture time. Keep private inbox contents, credentials and operator entitlement details outside the frame. Preserve the market-data attribution and Explorer links in the submission description. [Guided demo](https://rubric-protocol-coingecko.vercel.app/demo) · [Judge walkthrough](JUDGE_WALKTHROUGH.md)
+**Video description for upload** — Rubric Protocol demonstrates a CoinGecko-backed Solana research agent, unattended Scout execution, wallet-signed HOLD and finalized Devnet payout and refund. Market and onchain data provided by CoinGecko API. All amounts shown are Solana Devnet test USDC. [Guided demo](https://rubric-protocol-coingecko.vercel.app/demo) · [Public GitHub](https://github.com/AtharvDhiman/rubric-protocol-coingecko) · [CoinGecko API](https://www.coingecko.com/en/api/)
 
-The initial delivery is private. The official entry requires a separately approved publicly viewable video URL. [Submission requirements](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data)
+[Judge walkthrough](JUDGE_WALKTHROUGH.md) · [Production evidence](PRODUCTION_CUTOVER_EVIDENCE.md) · [Final submission package](HACKATHON_SUBMISSION.md)

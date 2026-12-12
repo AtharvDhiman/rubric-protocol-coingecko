@@ -1,6 +1,6 @@
 # Implementation status
 
-See the [competitive upgrade tracker](FINAL_COMPETITIVE_UPGRADE_TRACKER.md) for the current release and open requirements. The tables below record earlier milestones.
+See the [competitive upgrade tracker](FINAL_COMPETITIVE_UPGRADE_TRACKER.md) for the current release and open requirements. The [production cutover evidence](PRODUCTION_CUTOVER_EVIDENCE.md) verifies the separate PostgreSQL roles, post-cutover Scout runs, live market reads and existing Devnet settlements. The tables below record earlier milestones.
 
 | Feature | Status | Implementation and verification | Scope or limitation |
 | --- | --- | --- | --- |
@@ -17,7 +17,7 @@ See the [competitive upgrade tracker](FINAL_COMPETITIVE_UPGRADE_TRACKER.md) for 
 | Streaming market events | Blocked | Scheduled REST polling and on-demand research operate on the current hosting plan. | A persistent WebSocket worker is required. |
 | UI and performance | Partially Implemented | Existing theme carried through the new pages. Chrome measured both desktop and mobile. | A separate dark theme and sustained-load performance profiling remain pending. |
 | CI and dependency hardening | Tested | GitHub Actions and Vercel Production passed. The 11 December audit patched compatible dependencies. | 6 high and 17 moderate findings remain in the production dependency audit. [Readiness audit](SUBMISSION_READINESS_AUDIT.md) |
-| Submission package and video | Partially Implemented | README, evidence, screenshots, deployment notes, judge walkthrough and three-minute script are in the repository. | Record and publish the video, then submit through Superteam. |
+| Submission package and video | Prepared for owner review | README, sourced evidence, four screenshots and a 2:55 approved local export. [Package](HACKATHON_SUBMISSION.md) | The viewer URL, account handle and explicit submission authorization are pending. |
 
 ## Continuation from `c749120`
 
@@ -43,6 +43,12 @@ The 952-test baseline was green. The seven existing optional live-judge tests re
 The [final tracker](FINAL_REMEDIATION_TRACKER.md) and [final audit](FINAL_HACKATHON_AUDIT.md) record the current application acceptance, live Devnet receipt evidence and outside approval requirements. This release adds wallet-reviewed templates, multi-pool coverage, authenticated clock dispatch, retention and a single-page judge walkthrough.
 ## Competitive release
 
-Production now exposes authenticated clock provenance, a genuine completed Vercel schedule entry, signed watchlist expiry and archival, explainable risk indicators, and independent signature evidence for future human rulings. Telegram and the persistent stream worker are implemented with controlled tests. Their live operation is still pending. GitHub clock events, a live human review, and independent usability feedback remain unverified. [Evidence and score](ULTIMATE_HACKATHON_AUDIT.md)
+The December 12 sample verified unattended Vercel job completion, authenticated GitHub clock dispatch and a production wallet-signed human HOLD. The GitHub sample had no jobs due. Telegram and continuous WebSocket operation remain deferred. Independent usability feedback is unavailable. [Live evidence](PRODUCTION_CUTOVER_EVIDENCE.md)
 
-The 11 December release follow-up hardened task receipts and request budgets, required security checks before GitHub production merges, and finalized the approved shared Devnet upgrade. Fresh production payout, refund and missing-data HOLD evidence was independently checked. Later verification recorded four unattended Scout dispatches and two due jobs. Reviewer eligibility is enabled and an authorized production WebSocket price sample was received. A signed review, continuous WebSocket worker, Telegram bot and independent testers remain pending. [Tracker](FINAL_COMPETITIVE_UPGRADE_TRACKER.md) · [Devnet evidence](DEVNET_LIVENESS_RELEASE.md)
+The 11 December release follow-up hardened task receipts and request budgets, required security checks before GitHub production merges, and finalized the approved shared Devnet upgrade. Fresh production payout, refund and missing-data HOLD evidence was independently checked. Later verification recorded four unattended Scout dispatches and two due jobs. Reviewer eligibility is enabled and an authorized production WebSocket price sample was received. The subsequent signed human HOLD passed Ed25519 verification. Continuous WebSocket operation, Telegram delivery and independent tester feedback remain open. [Tracker](FINAL_COMPETITIVE_UPGRADE_TRACKER.md) · [Devnet evidence](DEVNET_LIVENESS_RELEASE.md)
+
+## Final submission closure
+
+Main `2c1116e` served the verified Devnet app with a scoped PostgreSQL runtime and separate protected migration role. Web CI passed 1,075 tests with seven opt-in skips, lint, type checks, Prisma validation, the Linux build and the protected security gate. The current isolated Anchor release record is 50 passing with two short-grace-only skips. Direct finalized RPC reverified the payout and refund. The signed HOLD still has 1.00 test USDC in escrow. [Cutover and smoke results](PRODUCTION_CUTOVER_EVIDENCE.md) · [Anchor release](DEVNET_LIVENESS_RELEASE.md)
+
+A receipt-page style CSP regression and historical owner credentials remain tracked. The approved 2:55 local video, captions and submission form copy are prepared. Signed-out video access and submission await the owner gates. [Submission checklist](HACKATHON_SUBMISSION.md) · [Security closure PR](https://github.com/AtharvDhiman/rubric-protocol-coingecko/pull/7)

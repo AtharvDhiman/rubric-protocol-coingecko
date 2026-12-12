@@ -26,24 +26,24 @@ the reasoning is public and its hash is on-chain.
 | Part | State |
 | --- | --- |
 | Anchor program (5 core instructions + admin controls: verifier rotation, fee destination, bounty cap, pause) | **Compiles clean** on Anchor 1.1.2 — no warnings |
-| 51 integration tests (every guard mutation-checked) | **49 pass** on a default build and 2 more need the `short-grace` test build (`npm run test:grace`) — see [docs/security-review.md](docs/security-review.md) |
+| Anchor integration | **50 passed, two short-grace-only skips** against the exact deployed Devnet release binary on isolated Agave 4.4.1. The earlier short-grace suite passed 51 then-existing cases. [Release checks](docs/DEVNET_LIVENESS_RELEASE.md) |
 | Judge (`web/lib/verifier.ts`) | Live Devnet payouts and refunds are independently verifiable. The standard web suite skips seven credential-dependent judge cases. |
 | Canonical hashing | Working. 25 tests pass, including a pinned golden digest |
 | API routes + Prisma schema | Written; compile and typecheck clean |
 | Frontend | Guided demo, token research, Market Scout, policy replay and escrow workflows. |
 | Devnet deploy | **Live** at `F2Uo5JUfGQtho8s9ZbwcpWBd8iJ4XvBqamUaqdjcrRxz`, config initialized |
 | Verifier operations | The daily background monitor checks verifier health and retries eligible submissions. [Stats](https://rubric-protocol-coingecko.vercel.app/stats) shows the latest run. See the [verifier runbook](docs/verifier-runbook.md) for manual recovery and key rotation. |
-| Judge resilience (backoff, opt-in fallback model, outages recorded as "not a ruling") and human review of held tasks | Built and tested; review is **off unless `REVIEWER_ADDRESSES` is set**. See [docs/dispute-design.md](docs/dispute-design.md). The review panel has not been exercised with a real wallet |
+| Judge resilience (backoff, opt-in fallback model, outages recorded as "not a ruling") and human review of held tasks | Built and tested; review is **off unless `REVIEWER_ADDRESSES` is set**. See [docs/dispute-design.md](docs/dispute-design.md). An authorized wallet signed a production HOLD. [Verified receipt](https://rubric-protocol-coingecko.vercel.app/task/cmxizb118000107l5ieg548ge) |
 | Traction figures computed from the chain (a read-only script, a `/stats` page and `/api/stats`), and a launch plan | Built and tested, and seen only on devnet, where the page is headed **TEST NETWORK — NOT TRACTION**. The figures are activity, not demand, and the team's own wallets are set aside only if declared in `TEAM_WALLETS`. See [docs/launch-plan.md](docs/launch-plan.md) |
 
 **Verified by running it:**
 
 - `anchor build` — clean, zero warnings, on anchor-cli 1.1.2 / Solana 3.1.10 / Rust 1.89.0
-- `anchor test --validator legacy` — **49 passing, 2 pending** against
+- The October baseline `anchor test --validator legacy` recorded **49 passing, 2 pending** against
   `solana-test-validator`; the 2 pending run under `npm run test:grace`, which builds
   the test-only `short-grace` feature. Plain `anchor test` does not work on
   anchor-cli 1.x: it defaults to surfpool, which is not installed.
-- The [test report](docs/TEST_REPORT.md) records the dated web checks, live evidence and skipped judge cases. The [submission-readiness audit](docs/SUBMISSION_READINESS_AUDIT.md) records an independent audit pass.
+- Current Long Tail web CI on `2c1116e` passed **1,075 tests in 65 files**, with seven opt-in cases skipped. Prisma validation, ESLint, TypeScript, the production build and the security gate passed. Production uses separate PostgreSQL runtime and migration roles. [Web CI](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48839891243) · [Production evidence](docs/PRODUCTION_CUTOVER_EVIDENCE.md) · [Earlier readiness audit](docs/SUBMISSION_READINESS_AUDIT.md)
 - `.next/static` contains no reference to `VERIFIER_SECRET_KEY` or `ANTHROPIC_API_KEY`
 
 All four screens render against a real Postgres, and the Task PDA shown on
@@ -162,6 +162,10 @@ Open the [guided demo](https://rubric-protocol-coingecko.vercel.app/demo), [Mark
 
 **Built from 1 December for Long Tail.** The separate feature is the CoinGecko Market Scout and its integration with sealed market policies. It discovers pools, monitors watchlists on a schedule, archives attributable market snapshots and supplies evidence for exact threshold checks in Devnet rulings. The first implementation commit is dated 9 December 2026, 15:56 IST. [First market feature commit](https://github.com/AtharvDhiman/rubric-protocol-coingecko/commit/67094f460ee7efa16c8e92d3730ff3fdd08fd598) · [Changes since the October baseline](https://github.com/AtharvDhiman/rubric-protocol-coingecko/compare/dbe6d188a6ff347551bbe4af91fac94401696069...main)
 
+**Judge video.** `Rubric-Protocol-Cinematic-Master-Final-Clean-Sync.mp4` runs **2 minutes 55 seconds**. The approved cut is available locally and its YouTube link is pending owner authorization. [Submission package](docs/HACKATHON_SUBMISSION.md) · [Video chapters](docs/DEMO_VIDEO_SCRIPT.md)
+
+**December 12 production recheck.** The Vercel-scheduled `cmxjuugzk000008jsl20vjm9i` completed one due job at 08:58 IST on the separated runtime role. Judge the actual outputs through the public records. [Scheduler history](https://rubric-protocol-coingecko.vercel.app/agents#scheduler-provenance) · [Finalized payout](https://rubric-protocol-coingecko.vercel.app/task/cmxiz8vjq000008jw12to7xkf) · [Finalized refund](https://rubric-protocol-coingecko.vercel.app/task/cmxiz97xd000007l5wn45ffu5) · [Signed human HOLD](https://rubric-protocol-coingecko.vercel.app/task/cmxizb118000107l5ieg548ge)
+
 ### How to request a market-backed ruling
 
 Seal one exact numeric comparison per market clause.
@@ -199,7 +203,7 @@ The Version 1 follow-up used a $1,000 and a $100 million WOJAK volume floor. The
 
 To reproduce a case from `web/`, set `APP_URL` to the hackathon deployment, `MARKET_MINT` to `8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump`, and `MARKET_VOLUME_FLOOR_USD` to a whole dollar threshold. Set `SIGNER_KEYPAIR_PATH` and `WORKER_KEYPAIR_PATH` to your own separate funded Devnet wallets. Run `npx tsx scripts/prove-deployment.mjs`. The script seals one 1 USDC test bounty and checks the live verdict, worker balance, and on-chain reasoning hash.
 
-Configure `COINGECKO_API_KEY` in `web/.env.local` and in the deployment host's server-side environment. Never expose it as a `NEXT_PUBLIC_*` variable or commit a real key. The example key belongs in `web/.env.example`.
+Configure `COINGECKO_API_KEY` in `web/.env.local` and in the deployment host's server-side environment. Never expose it as a `NEXT_PUBLIC_*` variable or commit a real key. Use the key-free [environment template](web/.env.example) with [local setup](#running-it-locally).
 
 New CoinGecko-backed tasks use an independent rubric judge and market evidence auditor. Both read the same snapshot and sealed rubric. Automatic settlement requires both to agree on the outcome and every clause. The task receipt publishes both reviews and binds them to the on-chain reasoning hash. Disagreement or an inconclusive review holds escrow for an authorized human review.
 
