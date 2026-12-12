@@ -133,3 +133,9 @@ Production revision `e9189ad` passed its protected pre-merge checks. The isolate
 ## Targeted security closure
 
 The latest candidate passed 1,075 tests across 65 web test files, with seven opt-in skips, plus ESLint, TypeScript and the production build. The Vercel Linux build checked 35 server traces and found no native bigint-buffer loader. Passive ZAP returned zero alerts on five isolated routes. Desktop and mobile production smoke checks and isolated Phantom and Solflare signing fixtures passed. The production reviewer HOLD, finalized payout and finalized refund were independently reverified. [Closure evidence](FINAL_RELEASE_SECURITY_VERIFICATION.md) · [Required security checks](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48832038244)
+
+## December 12 submission closure
+
+Protected Linux CI on `2c1116e` passed Prisma validation, ESLint, TypeScript, 1,075 web tests across 65 files with seven opt-in skips, and the production build. CodeQL, static and secret analysis, dependency analysis and the protected release gate passed. The post-cutover migration check examined 13 migrations with zero pending. [Web run](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48839891243) · [Security run](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48839891218) · [Migration run](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48839921570)
+
+The latest available Anchor release run used the exact shared Devnet SBPF v3 executable on isolated Agave 4.4.1. It passed 50 cases with two short-grace-only tests skipped. A previous short-grace build passed 51 then-existing cases. The documentation update did not rebuild or redeploy the program. [Release test scope and finalized upgrade](DEVNET_LIVENESS_RELEASE.md)
