@@ -1,45 +1,50 @@
-# Long Tail submission
+# Rubric Protocol · Long Tail submission package
 
-Rubric helps Solana teams screen emerging tokens and settle funded work under criteria they sealed before submission. The Market Scout captures CoinGecko observations with timestamps and sources. When a wallet funds a versioned market policy, exact decimal checks govern the market clause, and a public receipt can verify the verdict digest against the Devnet task account.
+**Track** — AI Agents with CoinGecko Data. **Readiness** — the Devnet walkthrough is verifiable. The final public video URL and owner authorization are pending. The owner confirmed a solo entry.
 
-- [Guided demo](https://rubric-protocol-coingecko.vercel.app/demo)
-- [Public Market Scout](https://rubric-protocol-coingecko.vercel.app/agents)
-- [Token research](https://rubric-protocol-coingecko.vercel.app/research)
-- [Version 1 payout proof](https://rubric-protocol-coingecko.vercel.app/task/cmxhqmwb1000008jynbf66egz)
-- [Version 1 refund proof](https://rubric-protocol-coingecko.vercel.app/task/cmxhquef1000008lc9mgq5mkq)
-- [Journaled payout with verified policy replay](https://rubric-protocol-coingecko.vercel.app/task/cmxhrqa2s000007l6e207wzm3)
-- [Public repository](https://github.com/AtharvDhiman/rubric-protocol-coingecko)
+**Deadline** — 15 December 2026 at 23:59:59 UTC, or 16 December at 05:29:59 IST. The listing names December 22 for results. [Official track and form](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data)
 
-The October baseline already included generic Solana escrow, sealed rubrics and verifier-controlled settlement. The first separate Long Tail feature commit on 9 December 2026 at 15:56 IST introduced the CoinGecko evidence adapter. The December work added holder and historical data, independent market reviews, scheduled recovery, durable discovery and deterministic market evidence. [October source tree](https://github.com/AtharvDhiman/rubric-protocol-coingecko/tree/dbe6d188a6ff347551bbe4af91fac94401696069) · [First market feature commit](https://github.com/AtharvDhiman/rubric-protocol-coingecko/commit/67094f460ee7efa16c8e92d3730ff3fdd08fd598) · [Changes since the October baseline](https://github.com/AtharvDhiman/rubric-protocol-coingecko/compare/dbe6d188a6ff347551bbe4af91fac94401696069...main)
+## Superteam form copy
 
-The 2:04 judge demo is available on YouTube to anyone with the link. The updated 2:32 cut adds an unattended Scout run, signed human HOLD and production role separation. The [shot list and transcript](DEMO_VIDEO_SCRIPT.md) describe the original flow. [Judge video](https://youtu.be/gz985vMGhL8) · [Track requirements](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data)
-
-The listing deadline is 15 December 2026 at 23:59:59 UTC, which is 16 December at 05:29:59 IST. The organizer lists results for 22 December.
-
-## Subjective release assessment
-
-| Dimension | Assessment |
+| Field | Value |
 | --- | --- |
-| Agent autonomy | The active 30-minute Vercel schedule and legacy fallback supplied four unattended dispatches in the verified sample. The fallback completed two scheduled public research jobs. The public history distinguishes real dispatch from completed due work. |
-| CoinGecko utilization | New and trending pools, token detail, holders, OHLCV and pool trades feed distinct decisions. |
-| Solana integration | Real signed escrow, independent mint-authority reads, finalized payout and refund, and verified on-chain digests. |
-| Innovation and usefulness | Connects a discovery report to an inspectable acceptance condition that a team can seal with funded work. |
-| Execution and security | Positive, negative and missing-data cases were observed. Residual upstream advisories and a trusted verifier constrain the production security claim. |
-| UI, demo and documentation | A wallet-free user journey and proof links work on desktop and mobile. The judge video is published. Superteam submission remains pending. |
+| Live app or demo | [https://rubric-protocol-coingecko.vercel.app/demo](https://rubric-protocol-coingecko.vercel.app/demo) |
+| Public GitHub | [https://github.com/AtharvDhiman/rubric-protocol-coingecko](https://github.com/AtharvDhiman/rubric-protocol-coingecko) |
+| Demo video | Pending the viewer URL for `Rubric-Protocol-Cinematic-Master-Final-Clean-Sync.mp4`, **2:55**. The owner asked to hold publication. |
+| Project and pitch | **Rubric Protocol** — A Solana research agent that scouts emerging pools, monitors signed rules, and uses traceable CoinGecko evidence to verify funded work. |
+| CoinGecko API role | Market Scout uses CoinGecko Onchain REST to discover emerging pools and record liquidity, activity, holder coverage and price history. Scheduled runs persist source-linked observations. The verifier re-fetches evidence to check the exact threshold in a sealed market clause. Missing, stale or disputed inputs leave escrow on HOLD. |
+| Solana integration | Wallets authorize watchlists and fund tasks. Rubric reads finalized Solana mint and freeze authorities for research. The Devnet program holds test USDC and executes authorized payout or refund. Public receipts tie the exact verdict digest to a finalized task and transaction. |
+| Team X handles | One entrant. Enter the owner's confirmed @handle. |
+| Feedback for CoinGecko | The onchain pool, token, trade, holder and OHLCV endpoints support discovery and evidence-backed monitoring in one integration. Explicit per-endpoint freshness, coverage and plan-limit metadata would help agents distinguish missing measurements from a temporary delay or entitlement limit. |
 
-The 11 December [submission-readiness audit](SUBMISSION_READINESS_AUDIT.md) records the baseline assessment. The later [production cutover and live proof](PRODUCTION_CUTOVER_EVIDENCE.md) document narrower database access, fresh autonomous execution, verified settlement receipts and the limits of the usage evidence.
+The official track accepts a public app or demo, a public repository and an accessible YouTube, Loom or X video up to three minutes. The README provides setup, a key-free environment template, four screenshots, and CoinGecko, Solana and existing-project disclosures. Research, Scout and demo display data attribution or source links near the market data. Review the entry for single-track and regional eligibility. [Judging and eligibility](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data) · [Attribution guide](https://brand.coingecko.com/resources/attribution-guide) · [README](../README.md) · [Environment template](../web/.env.example)
 
-The shared Devnet upgrade and fresh payout, refund and HOLD evidence are recorded in the [release verification](DEVNET_LIVENESS_RELEASE.md). Production release checks and findings are in the [security assessment](FINAL_SECURITY_AUDIT.md).
+## What shipped for Long Tail
 
-## What was built from 1 December
+The October baseline already provided generic Solana Devnet escrow, sealed rubrics, signed work submission and verifier-controlled payout or refund. The separate December feature begins with the CoinGecko evidence adapter on **9 December 2026 at 15:56 IST**. It adds Market Scout, signed watchlists, durable scheduled research, sourced token risk and historical coverage, and exact market checks tied to public verdict receipts. December also added signed human HOLD and hardened the deployment. [October source](https://github.com/AtharvDhiman/rubric-protocol-coingecko/tree/dbe6d188a6ff347551bbe4af91fac94401696069) · [First feature commit](https://github.com/AtharvDhiman/rubric-protocol-coingecko/commit/67094f460ee7efa16c8e92d3730ff3fdd08fd598) · [December diff from the baseline](https://github.com/AtharvDhiman/rubric-protocol-coingecko/compare/dbe6d188a6ff347551bbe4af91fac94401696069...main)
 
-The generic escrow program, general-purpose verifier and original Rubric application predate the track. The separate market feature starts with [`67094f4`](https://github.com/AtharvDhiman/rubric-protocol-coingecko/commit/67094f4). Its implementation and verification commits are listed below. The feature was built during the sponsor's date window, and eligibility also depends on owner and organizer requirements for a single entry and regional participation.
+## Judge evidence
 
-| Area | Relevant December commits |
+| Area | Verified evidence |
 | --- | --- |
-| Market evidence adapter, sealed policies and research | `67094f4`, `3a15bb4`, `7424fe4`, `08f0745`, `f11530c`, `d8d530e`, `69562fd`, `03ace55`, `b9b1b2c` |
-| Real market verification, automation and replay | `367eb6a`, `823859b`, `20d581c`, `165291f`, `5928391`, `a5dde18`, `cac8923`, `153c80e`, `92d8893`, `afa997d` |
-| Signed clock dispatch, guided workflows and follow-up hardening | `467eb0f`, `6d5aea8`, `2bb17fb`, `23a0aa8`, `9557d2a`, `f74ff91`, `7e79725`, `a038efd` |
+| Autonomous Scout | The latest due job in the December 12 sample completed at 08:58 IST with public run `cmxjuugzk000008jsl20vjm9i`. An earlier Vercel run shown in the film completed one job and persisted 17 snapshots. Recent GitHub schedule events authenticated and had zero jobs due. Delays were observed. [Scheduler](https://rubric-protocol-coingecko.vercel.app/agents#scheduler-provenance) · [GitHub fallback log](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48931357612) |
+| CoinGecko | WOJAK and SOL each returned three attributed pools from fresh Pro REST reads at 10:31 IST. A separate Demo key is unavailable and production fallback remains unverified. [Research](https://rubric-protocol-coingecko.vercel.app/research) |
+| Solana payout and refund | Independent finalized Devnet RPC checks matched the public digests and token balance deltas. The worker received **0.98** and the fee account **0.02** test USDC at slot **531906836**. The refund returned **1.00** test USDC at slot **531906898**. [Payout](https://rubric-protocol-coingecko.vercel.app/task/cmxiz8vjq000008jw12to7xkf) · [Refund](https://rubric-protocol-coingecko.vercel.app/task/cmxiz97xd000007l5wn45ffu5) |
+| Signed human HOLD | Independent Ed25519 validation matched the signed task and canonical reason hash. The on-chain task remains submitted, and **1.00 test USDC** remains in its canonical escrow token account. [Public HOLD](https://rubric-protocol-coingecko.vercel.app/task/cmxizb118000107l5ieg548ge) |
+| Tests and release | Main `2c1116e` passed 1,075 web tests with seven opt-in skips, Prisma validation, ESLint, TypeScript, the Linux build and the protected security gate. The exact SBPF v3 program passed 50 isolated Anchor cases with two short-grace-only skips. The separate protected migration run found zero pending migrations. [Web](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48839891243) · [Security](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48839891218) · [Database](https://github.com/AtharvDhiman/rubric-protocol-coingecko/actions/runs/48839921570) · [Anchor evidence](DEVNET_LIVENESS_RELEASE.md) |
+| Desktop and mobile | The home, demo, research, Scout and three receipt pages returned HTTP 200 at 1440 and 390 px. Demo navigation and receipt links rendered. CSP blocked three unnonced styles on each terminal receipt page. Evidence and balances independently verified. [Live checks](PRODUCTION_CUTOVER_EVIDENCE.md) |
 
-The [competitive re-audit](ULTIMATE_HACKATHON_AUDIT.md) gives the current 9.1/10 assessment and traces each verified result. [Full upgrade tracker](FINAL_COMPETITIVE_UPGRADE_TRACKER.md)
-The competitive follow-up shipped in 3aac575, b5fd4da, 0d045fc, 24ace31 and 809910c. It added scheduler evidence, monitoring controls, risk research, optional workers and signed reviewer attestations. [Eligible December history](https://github.com/AtharvDhiman/rubric-protocol-coingecko/commits/main/)
+The aggregate sample of 19 signed Scout actions across six wallet addresses includes operator and test traffic. Independent adoption, retention and tester feedback remain unverified. [Usage evidence](PRODUCTION_CUTOVER_EVIDENCE.md#usage-evidence)
+
+## Release checklist
+
+- [x] Public repo, guided demo, Research, Market Scout and payout, refund and HOLD links checked. Start with the [wallet-free walkthrough](JUDGE_WALKTHROUGH.md).
+- [x] Setup, attribution and the December scope boundary, screenshots and safe example configuration documented.
+- [x] Production database isolation, rollback procedure and Devnet trust limits documented. Current runtime permissions are scoped. Old deployment credentials remain a separate risk until owner-approved revocation is verified. [Security PR](https://github.com/AtharvDhiman/rubric-protocol-coingecko/pull/7) · [Trust model](TRUST_MODEL.md)
+- [x] The approved 2:55 master and matching captions exist locally. [Chapters](DEMO_VIDEO_SCRIPT.md)
+- [ ] Provide the viewer URL for the approved cut or authorize its Unlisted upload. Test signed-out playback and duration. Add the actual URL here and to the README and chapter guide.
+- [ ] Confirm the solo entrant's X handle and review the exact form values.
+- [ ] Owner reviews both docs PRs and their current GitHub checks, then approves merging. [Security PR](https://github.com/AtharvDhiman/rubric-protocol-coingecko/pull/7) · [Submission PR](https://github.com/AtharvDhiman/rubric-protocol-coingecko/pull/11)
+- [ ] Owner reviews the new receipt styling regression and remaining Devnet risks, then explicitly approves sending the completed Superteam entry.
+
+The Devnet verifier, upgrade authority, wallet authorization, scheduler and upstream services remain trusted. Telegram hosting, the continuous WebSocket worker, marketplace and Mainnet are deferred. [Open requirements](FINAL_COMPETITIVE_UPGRADE_TRACKER.md)
